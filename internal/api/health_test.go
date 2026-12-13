@@ -335,7 +335,7 @@ func TestDownloadBudgetValidationViewAndBackupCompatibility(t *testing.T) {
 		t.Fatalf("default downloadBudgetMinutes=%d, want %d", got, store.DefaultDownloadBudgetMinutes)
 	}
 
-	// 存量数据库记录缺少该字段（值为 0）时，接口返回默认 30 分钟
+	// 存量数据库记录缺少该字段（值为 0）时，读取与克隆接口均返回默认 30 分钟
 	task.SpeedTest.DownloadBudgetMinutes = 0
 	s.Store.DB.Save(task)
 	w := request(http.MethodGet, fmt.Sprintf("/api/tasks/%d", task.ID), nil)
@@ -348,6 +348,46 @@ func TestDownloadBudgetValidationViewAndBackupCompatibility(t *testing.T) {
 	}
 	if view.SpeedTest.DownloadBudgetMinutes != store.DefaultDownloadBudgetMinutes {
 		t.Fatalf("view downloadBudgetMinutes=%d, want %d", view.SpeedTest.DownloadBudgetMinutes, store.DefaultDownloadBudgetMinutes)
+	}
+	w = request(http.MethodPost, fmt.Sprintf("/api/tasks/%d/clone", task.ID), nil)
+	if w.Code != 200 {
+		t.Fatalf("clone legacy task=%d %s", w.Code, w.Body)
+	}
+	var cloned taskView
+	if err := json.Unmarshal(w.Body.Bytes(), &cloned); err != nil {
+		t.Fatal(err)
+	}
+	if cloned.SpeedTest.DownloadBudgetMinutes != store.DefaultDownloadBudgetMinutes {
+		t.Fatalf("cloned downloadBudgetMinutes=%d, want %d", cloned.SpeedTest.DownloadBudgetMinutes, store.DefaultDownloadBudgetMinutes)
+	}
+
+	// POST 创建任务：非法预算拒绝，0 自动归一化为 30
+	newTask := *task
+	newTask.ID = 0
+	newTask.Name = "create-budget-bad"
+	newTask.SpeedTest.DownloadBudgetMinutes = 91
+	if w := request(http.MethodPost, "/api/tasks", &newTask); w.Code != 400 {
+		t.Fatalf("POST budget=91 got %d, want 400", w.Code)
+	}
+	newTask.Name = "create-budget-zero"
+	newTask.SpeedTest.DownloadBudgetMinutes = 0
+	w = request(http.MethodPost, "/api/tasks", &newTask)
+	if w.Code != 200 {
+		t.Fatalf("POST budget=0 got %d %s", w.Code, w.Body)
+	}
+	var createdView taskView
+	_ = json.Unmarshal(w.Body.Bytes(), &createdView)
+	if createdView.SpeedTest.DownloadBudgetMinutes != store.DefaultDownloadBudgetMinutes {
+		t.Fatalf("POST budget=0 saved=%d, want %d", createdView.SpeedTest.DownloadBudgetMinutes, store.DefaultDownloadBudgetMinutes)
+	}
+
+	// 小数 JSON 应返回 400
+	var rawMap map[string]any
+	bTask, _ := json.Marshal(task)
+	_ = json.Unmarshal(bTask, &rawMap)
+	rawMap["speedTest"].(map[string]any)["downloadBudgetMinutes"] = 30.5
+	if w := request(http.MethodPut, fmt.Sprintf("/api/tasks/%d", task.ID), rawMap); w.Code != 400 {
+		t.Fatalf("PUT float budget=30.5 got %d, want 400", w.Code)
 	}
 
 	// 更新时 0 自动归一化为 30，1 和 90 合法，-1 和 91 拒绝

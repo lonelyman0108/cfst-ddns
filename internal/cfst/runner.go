@@ -197,9 +197,11 @@ var (
 )
 
 const (
-	batchTargetWindow = 200 * time.Second
-	minBatchSize      = 5
-	maxBatchSize      = 20
+	batchTargetWindow     = 200 * time.Second
+	minBatchSize          = 5
+	maxBatchSize          = 20
+	batchGraceDuration    = 30 * time.Second
+	parentDeadlineReserve = 5 * time.Minute
 )
 
 type effectiveParams struct {
@@ -273,6 +275,11 @@ func effectiveDownloadParams(c store.SpeedTestConfig) (effectiveParams, error) {
 					p.downloadTime = v
 				}
 			}
+		default:
+			// 未知扩展参数：若未用 = 赋值且后跟非 - 开头的取值，一并跳过，避免误截断后续已知参数
+			if !assigned && i+1 < len(extra) && !strings.HasPrefix(extra[i+1], "-") {
+				i++
+			}
 		}
 	}
 	if c.DownloadCount > 0 && c.DownloadCount != 10 {
@@ -327,6 +334,10 @@ func stripExtraFlags(raw string, strip map[string]bool) (string, error) {
 		}
 		kept = append(kept, quoteArg(arg))
 		if cfstValueFlags[name] && !assigned && i+1 < len(args) {
+			i++
+			kept = append(kept, quoteArg(args[i]))
+		} else if !cfstBoolFlags[name] && !cfstValueFlags[name] && !assigned && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+			// 未知扩展参数若后跟非 - 开头取值，视为其值一并保留，防止被误判为位置参数截断后续参数剥离
 			i++
 			kept = append(kept, quoteArg(args[i]))
 		}
@@ -586,6 +597,15 @@ func (m *Manager) runTwoStage(ctx context.Context, opt RunOptions, ipFile string
 	targetCount := eff.downloadCount
 	dt := time.Duration(eff.downloadTime) * time.Second
 	baseBatchSize := calcBatchSize(eff.downloadTime)
+	// 进入阶段 2 时扣除阶段 1 耗时，确保不超过父 context 预留安全余量后的剩余时间
+	parentDL, hasParentDL := ctx.Deadline()
+	if hasParentDL {
+		if parentRem := time.Until(parentDL); parentRem > parentDeadlineReserve {
+			if safeRem := parentRem - parentDeadlineReserve; safeRem < budget {
+				budget = safeRem
+			}
+		}
+	}
 	deadline := m.currentTime().Add(budget)
 
 	out.Line(fmt.Sprintf("── 阶段 2：分批下载测速（候选: %d 个，目标: %d 个，下限: %.2f MB/s，时间预算: %s） ──",
@@ -598,14 +618,8 @@ func (m *Manager) runTwoStage(ctx context.Context, opt RunOptions, ipFile string
 	stoppedByBudget := false
 
 	for offset < len(candidates) && len(collected) < targetCount {
+		// 父 context 已取消或过期时绝不吞错，避免下游（协议验证 / DNS 同步）复用已过期 ctx 报错
 		if ctx.Err() != nil {
-			if errors.Is(ctx.Err(), context.Canceled) {
-				return nil, ctx.Err()
-			}
-			if len(collected) > 0 {
-				stoppedByBudget = true
-				break
-			}
 			return nil, ctx.Err()
 		}
 
@@ -641,15 +655,35 @@ func (m *Manager) runTwoStage(ctx context.Context, opt RunOptions, ipFile string
 		out.Line(fmt.Sprintf("下载测速第 %d 批（候选 %d–%d / %d，本批 %d 个，已达标 %d / %d，剩余预算 %s）",
 			batchNo, startIdx+1, offset, len(candidates), size, len(collected), targetCount, formatChineseDuration(remainingBudget)))
 
-		batchRes, err := m.runBatch(ctx, opt, batchCfg, batchIPs, batchNo, out)
+		// 为单批设置独立硬超时，防止单批挂死并保证留给下游验证与 DNS 同步的父 ctx 仍健康
+		batchTimeout := time.Duration(size)*dt + m.effectiveBatchGrace()
+		if hasParentDL {
+			if parentRem := time.Until(parentDL); parentRem > parentDeadlineReserve {
+				if parentSafe := parentRem - parentDeadlineReserve; parentSafe < batchTimeout {
+					batchTimeout = parentSafe
+				}
+			}
+		}
+		batchCtx, batchCancel := context.WithTimeout(ctx, batchTimeout)
+		batchRes, err := m.runBatch(batchCtx, opt, batchCfg, batchIPs, batchNo, out)
+		batchErr := batchCtx.Err()
+		batchCancel()
 		if err != nil {
-			if errors.Is(ctx.Err(), context.Canceled) {
+			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) && len(collected) > 0 {
-				stoppedByBudget = true
-				out.Line(fmt.Sprintf("! 达到执行超时，保留此前已测出的 %d 个达标 IP", len(collected)))
-				break
+			if errors.Is(batchErr, context.DeadlineExceeded) {
+				if len(collected) > 0 {
+					stoppedByBudget = true
+					out.Line(fmt.Sprintf("! 第 %d 批下载测速超时，保留此前已测出的 %d 个达标 IP", batchNo, len(collected)))
+					break
+				}
+				if deadline.Sub(m.currentTime()) <= 0 {
+					stoppedByBudget = true
+					break
+				}
+				out.Line(fmt.Sprintf("! 第 %d 批下载测速超时，继续尝试下一批候选", batchNo))
+				continue
 			}
 			return nil, err
 		}
@@ -657,7 +691,8 @@ func (m *Manager) runTwoStage(ctx context.Context, opt RunOptions, ipFile string
 		batchQualified := 0
 		for _, r := range batchRes {
 			// cfst 开启 -debug 且本批 0 达标时会把未达标 IP 全部写入 CSV，不能误计为达标结果
-			if eff.debug && r.Speed < eff.minSpeed {
+			// CSV 速度保留两位小数（float32 舍入），允许 0.005 容差防边界误杀
+			if eff.debug && r.Speed+0.005 < eff.minSpeed {
 				continue
 			}
 			if _, ok := seenCollected[r.IP]; ok {

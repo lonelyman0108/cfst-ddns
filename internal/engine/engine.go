@@ -339,16 +339,22 @@ func taskDownloadBudget(ctx context.Context, cfg store.SpeedTestConfig, remainin
 	// 预留给阶段 1、协议验证与 DNS 同步，避免双栈下前一类型耗尽全局超时
 	const globalReserve = 5 * time.Minute
 	rem := time.Until(deadline)
-	avail := rem - globalReserve
+	if rem <= 0 {
+		return 0
+	}
 	if remainingTypes < 1 {
 		remainingTypes = 1
 	}
+	avail := rem - globalReserve
 	if avail <= 0 {
-		avail = max(10*time.Second, rem/2)
+		avail = rem / 2
 	}
 	share := avail / time.Duration(remainingTypes)
 	if share < budget {
-		return max(10*time.Second, share)
+		if share <= 0 {
+			return rem
+		}
+		return min(share, rem)
 	}
 	return budget
 }
@@ -435,13 +441,18 @@ func (e *Engine) runTask(ctx context.Context, task *store.Task, run *store.Run, 
 			runCfg = healthSelectionConfig(task, typeCount)
 		}
 		rl.Printf("━━ 开始 IPv%s 测速 ━━", strings.TrimPrefix(t, "v"))
+		budget := taskDownloadBudget(ctx, runCfg, len(types)-idx)
+		if cfgBudget := runCfg.EffectiveDownloadBudget(); budget > 0 && budget < cfgBudget && !runCfg.DisableDownload && runCfg.MinSpeed > 0 {
+			rl.Printf("受单次任务总超时限制，IPv%s 下载测速预算由 %d 分钟收窄为 %s",
+				strings.TrimPrefix(t, "v"), int(cfgBudget/time.Minute), budget.Round(time.Second))
+		}
 		var pingAnomaly bool
 		res, err := e.CFST.Run(ctx, cfst.RunOptions{
 			IPType:         t,
 			Config:         runCfg,
 			WorkDir:        e.TempDir,
 			Tag:            fmt.Sprintf("run%d", run.ID),
-			DownloadBudget: taskDownloadBudget(ctx, runCfg, len(types)-idx),
+			DownloadBudget: budget,
 			AfterPing: func(pingRes []store.SpeedResult) error {
 				if checkLatency && netcheck.LatencyAnomalous(pingRes) {
 					pingAnomaly = true

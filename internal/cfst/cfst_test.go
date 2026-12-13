@@ -10,7 +10,6 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -332,11 +331,33 @@ func TestEffectiveDownloadParamsAndStripExtraFlags(t *testing.T) {
 		t.Fatalf("structured override=%+v", p)
 	}
 
-	stripped, err := stripExtraFlags(`-url "https://a b/c" -sl 5 -dn=15 -dt 20 -dd=false -allip -debug -custom-flag foo`, downloadBatchStripFlags)
+	// 未知带值参数位于已知参数之前时不应截断后续解析与剥离
+	p, err = effectiveDownloadParams(store.SpeedTestConfig{
+		ExtraArgs: `-custom-flag foo -sl 5 -debug -dd=false`,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`-url "https://a b/c"`, `-debug`, `-custom-flag`, `foo`} {
+	if p.disableDownload || p.minSpeed != 5 || !p.debug {
+		t.Fatalf("unknown flag before known flags=%+v", p)
+	}
+
+	// 重复 flag 后者覆盖前者；<=0 的 -dn/-dt 回落默认 10
+	p, err = effectiveDownloadParams(store.SpeedTestConfig{
+		ExtraArgs: `-sl 5 -sl=0 -dd -dd=false -dn=0 -dt=-3`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.disableDownload || p.minSpeed != 0 || p.downloadCount != 10 || p.downloadTime != 10 {
+		t.Fatalf("repeated/zero flags=%+v", p)
+	}
+
+	stripped, err := stripExtraFlags(`-custom-flag foo -url "https://a b/c" -sl 5 -dn=15 -dt 20 -dd=false -allip -debug`, downloadBatchStripFlags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`-custom-flag foo`, `-url "https://a b/c"`, `-debug`} {
 		if !strings.Contains(stripped, want) {
 			t.Fatalf("stripped=%q missing %q", stripped, want)
 		}
@@ -502,27 +523,26 @@ func TestRunTwoStageBudgetStopsAndPreservesPartialResults(t *testing.T) {
 	workDir := filepath.Join(dir, "work")
 	logFile := filepath.Join(dir, "batches.log")
 
-	var mu sync.Mutex
 	cur := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
-	calls := 0
 	m := &Manager{
 		Dir: dir,
 		now: func() time.Time {
-			mu.Lock()
-			defer mu.Unlock()
-			calls++
-			// 每次进入阶段 2：
-			// call 1: deadline 基准 (t=0)
-			// call 2: batch 1 前 (t=0, 剩余 30m -> batch 1 = 20 个)
-			// call 3: batch 2 前 (t=14m, 剩余 16m -> batch 2 = 20 个)
-			// call 4: batch 3 前 (t=28m, 剩余 2m -> 按 120s/10s 自动收窄为 12 个！)
-			// call 5: batch 4 前 (t=30m5s -> 预算耗尽，停止并保留部分结果)
-			switch calls {
-			case 1, 2:
+			// 按已完成的下载批次数推进虚拟时间，不耦合 currentTime() 调用次数：
+			// 0 批 -> t=0 (剩 30m -> batch 1 = 20)
+			// 1 批 -> t=14m (剩 16m -> batch 2 = 20)
+			// 2 批 -> t=28m (剩 2m -> 按 120s/10s 收窄为 12)
+			// >=3 批 -> t=30m5s (预算耗尽，停止并保留部分结果)
+			b, err := os.ReadFile(logFile)
+			completed := 0
+			if err == nil && len(strings.TrimSpace(string(b))) > 0 {
+				completed = len(strings.Split(strings.TrimSpace(string(b)), "\n"))
+			}
+			switch completed {
+			case 0:
 				return cur
-			case 3:
+			case 1:
 				return cur.Add(14 * time.Minute)
-			case 4:
+			case 2:
 				return cur.Add(28 * time.Minute)
 			default:
 				return cur.Add(30*time.Minute + 5*time.Second)
@@ -757,3 +777,210 @@ func (c *cancelOnMatch) Line(s string) {
 }
 
 func (c *cancelOnMatch) Progress(string) {}
+
+func TestRunTwoStageEdgeCasesAndTimeoutIsolation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fixture")
+	}
+
+	// 1. DisableDownload=true + MinSpeed > 0 不走两阶段，仅 1 次调用
+	t.Run("disableDownload skips two-stage", func(t *testing.T) {
+		dir := t.TempDir()
+		logFile := filepath.Join(dir, "calls.log")
+		m := &Manager{Dir: dir}
+		_ = os.WriteFile(m.IPFile("v4"), []byte("104.16.0.0/24\n"), 0o644)
+		script := fmt.Sprintf("#!/bin/sh\necho call >> %q\nwhile [ \"$#\" -gt 0 ]; do [ \"$1\" = -o ] && { shift; o=\"$1\"; }; shift; done\nprintf 'IP,sent,received,loss,latency,speed,colo\\n104.16.0.1,4,4,0,40,0,N/A\\n' > \"$o\"\n", logFile)
+		_ = os.WriteFile(m.BinPath(), []byte(script), 0o755)
+		res, err := m.Run(context.Background(), RunOptions{
+			IPType:  "v4",
+			Config:  store.SpeedTestConfig{DisableDownload: true, MinSpeed: 5, MaxLossRate: 1},
+			WorkDir: filepath.Join(dir, "w"),
+			Tag:     "dd",
+		}, &captured{})
+		if err != nil || len(res) != 1 {
+			t.Fatalf("res=%+v err=%v", res, err)
+		}
+		raw, _ := os.ReadFile(logFile)
+		if got := len(strings.Split(strings.TrimSpace(string(raw)), "\n")); got != 1 {
+			t.Fatalf("expected 1 call, got %d", got)
+		}
+	})
+
+	// 2. 阶段 1 返回 0 候选 -> 直接返回空，不进阶段 2
+	t.Run("stage 1 empty candidates", func(t *testing.T) {
+		dir := t.TempDir()
+		m := &Manager{Dir: dir}
+		_ = os.WriteFile(m.IPFile("v4"), []byte("104.16.0.0/24\n"), 0o644)
+		_ = os.WriteFile(m.BinPath(), []byte("#!/bin/sh\nexit 0\n"), 0o755)
+		var out captured
+		res, err := m.Run(context.Background(), RunOptions{
+			IPType:  "v4",
+			Config:  store.SpeedTestConfig{MinSpeed: 5, MaxLossRate: 1},
+			WorkDir: filepath.Join(dir, "w"),
+			Tag:     "empty",
+		}, &out)
+		if err != nil || len(res) != 0 {
+			t.Fatalf("res=%+v err=%v", res, err)
+		}
+		if strings.Contains(strings.Join(out.lines, "\n"), "阶段 2") {
+			t.Fatalf("should not enter stage 2 when stage 1 is empty")
+		}
+	})
+
+	// 3. downloadTime > budget（120s > 1m）时第 1 批仍至少测 1 个 IP，预算耗尽 0 达标返回 nil,nil
+	t.Run("budget smaller than dt tests at least 1 and handles zero qualified", func(t *testing.T) {
+		dir := t.TempDir()
+		logFile := filepath.Join(dir, "sizes.log")
+		cur := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+		m := &Manager{
+			Dir: dir,
+			now: func() time.Time {
+				b, _ := os.ReadFile(logFile)
+				if len(strings.TrimSpace(string(b))) == 0 {
+					return cur
+				}
+				return cur.Add(2 * time.Minute)
+			},
+		}
+		_ = os.WriteFile(m.IPFile("v4"), []byte("104.16.0.0/24\n"), 0o644)
+		script := fmt.Sprintf(`#!/bin/sh
+dd=0; f=""; o=""
+while [ "$#" -gt 0 ]; do case "$1" in -dd) dd=1;; -f) shift; f="$1";; -o) shift; o="$1";; esac; shift; done
+if [ "$dd" = "1" ]; then
+  printf 'IP,sent,received,loss,latency,speed,colo\n104.16.0.1,4,4,0,30,0,N/A\n104.16.0.2,4,4,0,35,0,N/A\n' > "$o"
+  exit 0
+fi
+wc -l < "$f" | tr -d ' ' >> %q
+`, logFile)
+		_ = os.WriteFile(m.BinPath(), []byte(script), 0o755)
+		var out captured
+		res, err := m.Run(context.Background(), RunOptions{
+			IPType:         "v4",
+			Config:         store.SpeedTestConfig{DownloadCount: 5, DownloadTime: 120, MinSpeed: 5, MaxLossRate: 1},
+			WorkDir:        filepath.Join(dir, "w"),
+			Tag:            "small",
+			DownloadBudget: time.Minute,
+		}, &out)
+		if err != nil || len(res) != 0 {
+			t.Fatalf("res=%+v err=%v", res, err)
+		}
+		raw, _ := os.ReadFile(logFile)
+		if strings.TrimSpace(string(raw)) != "1" {
+			t.Fatalf("expected single batch of size 1, got %q", raw)
+		}
+		if !strings.Contains(strings.Join(out.lines, "\n"), "未找到满足速度下限的 IP") {
+			t.Fatalf("missing zero-qualified budget log:\n%s", strings.Join(out.lines, "\n"))
+		}
+	})
+
+	// 4. 单批内部硬超时（父 ctx 仍健康）保留此前达标结果且父 ctx 未过期
+	t.Run("batch hard timeout preserves partial while parent ctx stays healthy", func(t *testing.T) {
+		dir := t.TempDir()
+		m := &Manager{Dir: dir, batchGrace: 200 * time.Millisecond}
+		_ = os.WriteFile(m.IPFile("v4"), []byte("104.16.0.0/24\n"), 0o644)
+		// 阶段 1 输出 25 个 IP；第 1 批（20 个）找到 1 个达标 IP；第 2 批（5 个）挂起触发 batchCtx 硬超时
+		script := `#!/bin/sh
+dd=0; f=""; o=""
+while [ "$#" -gt 0 ]; do case "$1" in -dd) dd=1;; -f) shift; f="$1";; -o) shift; o="$1";; esac; shift; done
+if [ "$dd" = "1" ]; then
+  {
+    echo 'IP,sent,received,loss,latency,speed,colo'
+    i=1
+    while [ "$i" -le 25 ]; do printf '104.16.0.%d,4,4,0,%d,0,N/A\n' "$i" "$((20+i))"; i=$((i+1)); done
+  } > "$o"
+  exit 0
+fi
+if grep -q '^104\.16\.0\.1$' "$f"; then
+  printf 'IP,sent,received,loss,latency,speed,colo\n104.16.0.1,4,4,0,21,11.50,HKG\n' > "$o"
+  exit 0
+fi
+sleep 15
+`
+		_ = os.WriteFile(m.BinPath(), []byte(script), 0o755)
+		parentCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		var out captured
+		res, err := m.Run(parentCtx, RunOptions{
+			IPType:         "v4",
+			Config:         store.SpeedTestConfig{DownloadCount: 5, DownloadTime: 1, MinSpeed: 5, MaxLossRate: 1},
+			WorkDir:        filepath.Join(dir, "w"),
+			Tag:            "btimeout",
+			DownloadBudget: 5 * time.Minute,
+		}, &out)
+		if err != nil {
+			t.Fatalf("expected preserved partial results, got err=%v", err)
+		}
+		if parentCtx.Err() != nil {
+			t.Fatalf("parent ctx should stay healthy, got %v", parentCtx.Err())
+		}
+		if len(res) != 1 || res[0].IP != "104.16.0.1" {
+			t.Fatalf("res=%+v", res)
+		}
+		if !strings.Contains(strings.Join(out.lines, "\n"), "第 2 批下载测速超时，保留此前已测出的 1 个达标 IP") {
+			t.Fatalf("missing batch timeout notice:\n%s", strings.Join(out.lines, "\n"))
+		}
+	})
+
+	// 5. 父 ctx 自身 DeadlineExceeded 时绝不吞错（避免下游复用过期 ctx）
+	t.Run("parent deadline exceeded is not swallowed", func(t *testing.T) {
+		dir := t.TempDir()
+		m := &Manager{Dir: dir, batchGrace: 30 * time.Second}
+		_ = os.WriteFile(m.IPFile("v4"), []byte("104.16.0.0/24\n"), 0o644)
+		script := `#!/bin/sh
+dd=0; f=""; o=""
+while [ "$#" -gt 0 ]; do case "$1" in -dd) dd=1;; -f) shift; f="$1";; -o) shift; o="$1";; esac; shift; done
+if [ "$dd" = "1" ]; then
+  {
+    echo 'IP,sent,received,loss,latency,speed,colo'
+    i=1
+    while [ "$i" -le 25 ]; do printf '104.16.0.%d,4,4,0,%d,0,N/A\n' "$i" "$((20+i))"; i=$((i+1)); done
+  } > "$o"
+  exit 0
+fi
+if grep -q '^104\.16\.0\.1$' "$f"; then
+  printf 'IP,sent,received,loss,latency,speed,colo\n104.16.0.1,4,4,0,21,11.50,HKG\n' > "$o"
+  exit 0
+fi
+sleep 10
+`
+		_ = os.WriteFile(m.BinPath(), []byte(script), 0o755)
+		parentCtx, cancel := context.WithTimeout(context.Background(), 600*time.Millisecond)
+		defer cancel()
+		res, err := m.Run(parentCtx, RunOptions{
+			IPType:         "v4",
+			Config:         store.SpeedTestConfig{DownloadCount: 5, DownloadTime: 10, MinSpeed: 5, MaxLossRate: 1},
+			WorkDir:        filepath.Join(dir, "w"),
+			Tag:            "pdeadline",
+			DownloadBudget: 5 * time.Minute,
+		}, &captured{})
+		if !errors.Is(err, context.DeadlineExceeded) || res != nil {
+			t.Fatalf("expected parent context.DeadlineExceeded and nil res, got err=%v res=%+v", err, res)
+		}
+	})
+
+	// 6. 单批非超时异常退出直接报错
+	t.Run("batch non-timeout failure returns error", func(t *testing.T) {
+		dir := t.TempDir()
+		m := &Manager{Dir: dir}
+		_ = os.WriteFile(m.IPFile("v4"), []byte("104.16.0.0/24\n"), 0o644)
+		script := `#!/bin/sh
+dd=0; o=""
+while [ "$#" -gt 0 ]; do case "$1" in -dd) dd=1;; -o) shift; o="$1";; esac; shift; done
+if [ "$dd" = "1" ]; then
+  printf 'IP,sent,received,loss,latency,speed,colo\n104.16.0.1,4,4,0,21,0,N/A\n' > "$o"
+  exit 0
+fi
+exit 2
+`
+		_ = os.WriteFile(m.BinPath(), []byte(script), 0o755)
+		_, err := m.Run(context.Background(), RunOptions{
+			IPType:  "v4",
+			Config:  store.SpeedTestConfig{DownloadCount: 2, DownloadTime: 10, MinSpeed: 5, MaxLossRate: 1},
+			WorkDir: filepath.Join(dir, "w"),
+			Tag:     "fail",
+		}, &captured{})
+		if err == nil || !strings.Contains(err.Error(), "cfst 异常退出") {
+			t.Fatalf("expected cfst exit error, got %v", err)
+		}
+	})
+}

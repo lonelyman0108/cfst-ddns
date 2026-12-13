@@ -31,6 +31,14 @@ func TestTaskDownloadBudgetShare(t *testing.T) {
 	if got90 < 56*time.Minute || got90 > 58*time.Minute {
 		t.Fatalf("dual-stack 90m share got=%v, want ~57.5m", got90)
 	}
+
+	// 极短剩余时间（如 5s）下返回的预算绝不超过实际剩余时间
+	shortCtx, shortCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shortCancel()
+	gotShort := taskDownloadBudget(shortCtx, cfg30, 1)
+	if gotShort <= 0 || gotShort > 5*time.Second {
+		t.Fatalf("short deadline budget=%v, want in (0, 5s]", gotShort)
+	}
 }
 
 func TestTwoStageAfterPingDetectsProxyAnomalyBeforeDownload(t *testing.T) {
@@ -39,6 +47,7 @@ func TestTwoStageAfterPingDetectsProxyAnomalyBeforeDownload(t *testing.T) {
 	t.Setenv("FAKE_CFST_LOCAL", "1")
 	t.Setenv("FAKE_CFST_ROWS", "10")
 
+	task.IPType = "both"
 	task.SpeedTest.MinSpeed = 5
 	task.SpeedTest.DownloadCount = 5
 	task.SpeedTest.DownloadBudgetMinutes = 30
@@ -63,6 +72,9 @@ func TestTwoStageAfterPingDetectsProxyAnomalyBeforeDownload(t *testing.T) {
 	}
 	if strings.Contains(run.Log, "阶段 2：分批下载测速") {
 		t.Fatalf("should abort before stage 2 download when ping latency is anomalous:\n%s", run.Log)
+	}
+	if strings.Contains(run.Log, "开始 IPv6 测速") {
+		t.Fatalf("should skip IPv6 after IPv4 latency anomaly:\n%s", run.Log)
 	}
 	if fp.records["1"].Value != "1.1.1.1" {
 		t.Fatalf("DNS should remain unchanged, got %+v", fp.records)

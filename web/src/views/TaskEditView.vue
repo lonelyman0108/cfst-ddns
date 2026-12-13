@@ -268,13 +268,15 @@ function validate(): string {
     if (!tg.rr.trim()) return t('tasks.edit.v.rr', { n })
   }
   if (form.update.recordCount < 1 || form.update.recordCount > 10) return t('tasks.edit.v.recordCount')
-  if (
-    !Number.isFinite(form.speedTest.downloadBudgetMinutes) ||
-    !Number.isInteger(form.speedTest.downloadBudgetMinutes) ||
-    form.speedTest.downloadBudgetMinutes < 1 ||
-    form.speedTest.downloadBudgetMinutes > 90
-  ) {
-    return t('tasks.edit.v.downloadBudget')
+  if (!form.speedTest.disableDownload && form.speedTest.downloadBudgetMinutes !== undefined) {
+    if (
+      !Number.isFinite(form.speedTest.downloadBudgetMinutes) ||
+      !Number.isInteger(form.speedTest.downloadBudgetMinutes) ||
+      form.speedTest.downloadBudgetMinutes < 1 ||
+      form.speedTest.downloadBudgetMinutes > 90
+    ) {
+      return t('tasks.edit.v.downloadBudget')
+    }
   }
   if (form.speedTest.ipSource === 'custom') {
     if (showV4.value && !form.speedTest.ipv4Ranges.trim()) return t('tasks.edit.v.ipv4Ranges')
@@ -336,7 +338,13 @@ async function save() {
       minLatency: n(st.minLatency, 0),
       maxLossRate: n(st.maxLossRate, 1),
       minSpeed: n(st.minSpeed, 0),
-      downloadBudgetMinutes: n(st.downloadBudgetMinutes, DEFAULT_SPEED.downloadBudgetMinutes),
+      downloadBudgetMinutes:
+        typeof st.downloadBudgetMinutes === 'number' &&
+        Number.isInteger(st.downloadBudgetMinutes) &&
+        st.downloadBudgetMinutes >= 1 &&
+        st.downloadBudgetMinutes <= 90
+          ? st.downloadBudgetMinutes
+          : DEFAULT_SPEED.downloadBudgetMinutes,
     },
     healthCheck: {
       enabled: !!form.healthCheck.enabled,

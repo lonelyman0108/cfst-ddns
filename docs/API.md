@@ -114,7 +114,7 @@ interface SpeedTestConfig {
   minLatency: number     // -tll 默认 0
   maxLossRate: number    // -tlr 默认 1
   minSpeed: number       // -sl  默认 0 MB/s；> 0 且未禁用下载测速时自动采用两阶段有界分批测速
-  downloadBudgetMinutes: number // 设速度下限时每种 IP 类型的下载测速时间预算（分钟），默认 30，范围 1-90，触达预算后保留已找到的达标 IP
+  downloadBudgetMinutes: number // 设速度下限时每种 IP 类型的下载测速时间预算（分钟），默认 30，范围 1-90（传 0 或省略自动归一化为 30；双栈在 2 小时总上限下按剩余时间均分收窄；触达预算后保留已找到的达标 IP）
   disableDownload: boolean // -dd
   allIP: boolean         // -allip
   ipSource: 'default' | 'custom'   // default 使用 cfst 目录下 ip.txt/ipv6.txt
