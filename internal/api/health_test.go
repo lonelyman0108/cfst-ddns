@@ -328,3 +328,92 @@ func TestVerifyConfigValidationAndBackupCompatibility(t *testing.T) {
 		t.Fatalf("legacy verify defaults=%+v", restored.Verify)
 	}
 }
+
+func TestDownloadBudgetValidationViewAndBackupCompatibility(t *testing.T) {
+	s, request, task := healthServer(t)
+	if got := DefaultTask().SpeedTest.DownloadBudgetMinutes; got != store.DefaultDownloadBudgetMinutes {
+		t.Fatalf("default downloadBudgetMinutes=%d, want %d", got, store.DefaultDownloadBudgetMinutes)
+	}
+
+	// 存量数据库记录缺少该字段（值为 0）时，接口返回默认 30 分钟
+	task.SpeedTest.DownloadBudgetMinutes = 0
+	s.Store.DB.Save(task)
+	w := request(http.MethodGet, fmt.Sprintf("/api/tasks/%d", task.ID), nil)
+	if w.Code != 200 {
+		t.Fatalf("get task=%d %s", w.Code, w.Body)
+	}
+	var view taskView
+	if err := json.Unmarshal(w.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.SpeedTest.DownloadBudgetMinutes != store.DefaultDownloadBudgetMinutes {
+		t.Fatalf("view downloadBudgetMinutes=%d, want %d", view.SpeedTest.DownloadBudgetMinutes, store.DefaultDownloadBudgetMinutes)
+	}
+
+	// 更新时 0 自动归一化为 30，1 和 90 合法，-1 和 91 拒绝
+	for _, tc := range []struct {
+		in       int
+		wantCode int
+		wantVal  int
+	}{
+		{0, 200, 30},
+		{1, 200, 1},
+		{45, 200, 45},
+		{90, 200, 90},
+		{-1, 400, 0},
+		{91, 400, 0},
+	} {
+		upd := *task
+		upd.SpeedTest.DownloadBudgetMinutes = tc.in
+		w = request(http.MethodPut, fmt.Sprintf("/api/tasks/%d", task.ID), &upd)
+		if w.Code != tc.wantCode {
+			t.Fatalf("budget=%d got status %d (%s), want %d", tc.in, w.Code, w.Body, tc.wantCode)
+		}
+		if tc.wantCode == 200 {
+			saved, _ := s.Store.GetTask(task.ID)
+			if saved.SpeedTest.DownloadBudgetMinutes != tc.wantVal {
+				t.Fatalf("budget=%d saved=%d, want %d", tc.in, saved.SpeedTest.DownloadBudgetMinutes, tc.wantVal)
+			}
+		}
+	}
+
+	// 备份/恢复保留自定义预算；旧备份缺省该字段自动补 30；非法预算回滚
+	upd := *task
+	upd.SpeedTest.DownloadBudgetMinutes = 45
+	if w := request(http.MethodPut, fmt.Sprintf("/api/tasks/%d", task.ID), &upd); w.Code != 200 {
+		t.Fatalf("setup budget=45 failed: %d %s", w.Code, w.Body)
+	}
+	backup := request(http.MethodGet, "/api/backup", nil)
+	var b map[string]any
+	if err := json.Unmarshal(backup.Body.Bytes(), &b); err != nil {
+		t.Fatal(err)
+	}
+	if w := request(http.MethodPost, "/api/backup/restore", b); w.Code != 200 {
+		t.Fatalf("restore=%d %s", w.Code, w.Body)
+	}
+	restored, _ := s.Store.GetTask(task.ID)
+	if restored.SpeedTest.DownloadBudgetMinutes != 45 {
+		t.Fatalf("restored budget=%d, want 45", restored.SpeedTest.DownloadBudgetMinutes)
+	}
+
+	// 非法预算备份拒绝恢复且回滚
+	badTasks := b["tasks"].([]any)
+	badTasks[0].(map[string]any)["speedTest"].(map[string]any)["downloadBudgetMinutes"] = 99
+	if w := request(http.MethodPost, "/api/backup/restore", b); w.Code == 200 {
+		t.Fatal("invalid downloadBudgetMinutes backup should be rejected")
+	}
+	restored, _ = s.Store.GetTask(task.ID)
+	if restored.SpeedTest.DownloadBudgetMinutes != 45 {
+		t.Fatalf("rollback failed, budget=%d", restored.SpeedTest.DownloadBudgetMinutes)
+	}
+
+	// 旧备份缺省字段时恢复为默认 30
+	delete(badTasks[0].(map[string]any)["speedTest"].(map[string]any), "downloadBudgetMinutes")
+	if w := request(http.MethodPost, "/api/backup/restore", b); w.Code != 200 {
+		t.Fatalf("legacy restore=%d %s", w.Code, w.Body)
+	}
+	restored, _ = s.Store.GetTask(task.ID)
+	if restored.SpeedTest.DownloadBudgetMinutes != store.DefaultDownloadBudgetMinutes {
+		t.Fatalf("legacy restored budget=%d, want %d", restored.SpeedTest.DownloadBudgetMinutes, store.DefaultDownloadBudgetMinutes)
+	}
+}

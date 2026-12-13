@@ -63,27 +63,44 @@ type SpeedTestConfig struct {
 	CFColo          string  `json:"cfColo"`
 	MaxLatency      int     `json:"maxLatency"`
 	MinLatency      int     `json:"minLatency"`
-	MaxLossRate     float64 `json:"maxLossRate"`
-	MinSpeed        float64 `json:"minSpeed"`
-	DisableDownload bool    `json:"disableDownload"`
-	AllIP           bool    `json:"allIP"`
-	IPSource        string  `json:"ipSource"`
-	IPv4Ranges      string  `json:"ipv4Ranges"`
-	IPv6Ranges      string  `json:"ipv6Ranges"`
-	ExtraArgs       string  `json:"extraArgs"`
+	MaxLossRate           float64 `json:"maxLossRate"`
+	MinSpeed              float64 `json:"minSpeed"`
+	DownloadBudgetMinutes int     `json:"downloadBudgetMinutes"` // 设速度下限时每种 IP 类型的下载测速时间预算（分钟），0 表示默认 30 分钟
+	DisableDownload       bool    `json:"disableDownload"`
+	AllIP                 bool    `json:"allIP"`
+	IPSource              string  `json:"ipSource"`
+	IPv4Ranges            string  `json:"ipv4Ranges"`
+	IPv6Ranges            string  `json:"ipv6Ranges"`
+	ExtraArgs             string  `json:"extraArgs"`
 	// NetworkMode 为测速网络：direct（默认，空值同）要求直连，检测到代理时不更新 DNS；
 	// proxy 表示有意经透明代理测速，强制使用 HTTPing（TCP 握手会被本地代理秒回，延迟无意义）
 	NetworkMode string `json:"networkMode"`
 }
 
-// 测速网络模式。
+// 测速网络模式与下载预算范围。
 const (
 	NetworkDirect = "direct"
 	NetworkProxy  = "proxy"
+
+	DefaultDownloadBudgetMinutes = 30
+	MinDownloadBudgetMinutes     = 1
+	MaxDownloadBudgetMinutes     = 90
 )
 
 // IsProxy 判断是否为有意经代理测速。
 func (c SpeedTestConfig) IsProxy() bool { return c.NetworkMode == NetworkProxy }
+
+// EffectiveDownloadBudget 返回生效的单类型下载测速时间预算，缺省值自动回落到默认 30 分钟。
+func (c SpeedTestConfig) EffectiveDownloadBudget() time.Duration {
+	m := c.DownloadBudgetMinutes
+	if m <= 0 {
+		m = DefaultDownloadBudgetMinutes
+	}
+	if m > MaxDownloadBudgetMinutes {
+		m = MaxDownloadBudgetMinutes
+	}
+	return time.Duration(m) * time.Minute
+}
 
 // UpdatePolicy 控制如何把测速结果写入 DNS。
 type UpdatePolicy struct {

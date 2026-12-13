@@ -185,6 +185,8 @@ export interface SpeedTestConfig {
   minLatency: number
   maxLossRate: number
   minSpeed: number
+  /** 设置速度下限时每种 IP 类型的下载测速时间预算（分钟），默认 30，范围 1-90 */
+  downloadBudgetMinutes: number
   disableDownload: boolean
   allIP: boolean
   ipSource: 'default' | 'custom'

@@ -394,7 +394,10 @@ func (s *Server) restore(c *gin.Context) {
 		}
 		for i := range b.Tasks {
 			// Older backups may contain disabled, incomplete legacy tasks.
-			// Preserve those configurations while validating the new health and verify fields.
+			// Preserve those configurations while validating the new health, verify, and download budget fields.
+			if err := normalizeDownloadBudget(&b.Tasks[i].SpeedTest); err != nil {
+				return err
+			}
 			if err := normalizeVerifyConfig(&b.Tasks[i].Verify); err != nil {
 				return err
 			}

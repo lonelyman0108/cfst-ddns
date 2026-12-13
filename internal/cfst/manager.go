@@ -40,6 +40,14 @@ type Manager struct {
 
 	mu         sync.Mutex
 	installing bool
+	now        func() time.Time // 测试可注入时钟，为 nil 时使用 time.Now
+}
+
+func (m *Manager) currentTime() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
 }
 
 // Status 为安装状态。
