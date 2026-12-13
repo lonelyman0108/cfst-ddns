@@ -40,6 +40,22 @@ type Manager struct {
 
 	mu         sync.Mutex
 	installing bool
+	now        func() time.Time // 测试可注入时钟，为 nil 时使用 time.Now
+	batchGrace time.Duration    // 测试可注入单批硬超时宽限，<= 0 时使用默认值
+}
+
+func (m *Manager) currentTime() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
+}
+
+func (m *Manager) effectiveBatchGrace() time.Duration {
+	if m.batchGrace > 0 {
+		return m.batchGrace
+	}
+	return batchGraceDuration
 }
 
 // Status 为安装状态。

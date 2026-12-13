@@ -56,7 +56,7 @@ export default {
     },
     neverEnds: {
       q: 'The speed test never finishes?',
-      a: 'If only a minimum speed (-sl) is set and not enough IPs meet it, cfst keeps testing. Also set a max latency (-tl), or lower the minimum speed.',
+      a: 'When a minimum speed (-sl) is set, the app automatically runs two-stage batched download tests and keeps any qualified IPs found once the "Time budget" (default 30 min) is reached. To finish sooner, lower the time budget, set a max latency (-tl), or lower the minimum speed.',
     },
     downloadFailed: {
       q: 'What if downloading cfst fails?',

@@ -7,6 +7,7 @@ var en = map[string]string{
 	"健康检查至少需要一个延迟或速度阈值":           "Health checks require at least one latency or speed threshold",
 	"健康检查连续异常次数需在 1-20 之间":        "Consecutive health failures must be between 1 and 20",
 	"健康检查冷却时间需在 0-10080 分钟之间":     "Health check cooldown must be between 0 and 10080 minutes",
+	"下载测速时间预算需在 1-90 分钟之间":        "Download test time budget must be between 1 and 90 minutes",
 	"备份中的健康检查数据无效":                "Backup contains invalid health check data",
 	"期望状态码无效: %s":                  "Invalid expected status code: %s",
 	"协议验证模式必须为 tls、http 或 websocket": "Protocol verification mode must be tls, http, or websocket",

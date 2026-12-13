@@ -83,6 +83,7 @@ const DEFAULT_SPEED: SpeedTestConfig = {
   minLatency: 0,
   maxLossRate: 1,
   minSpeed: 0,
+  downloadBudgetMinutes: 30,
   disableDownload: false,
   allIP: false,
   ipSource: 'default',
@@ -127,6 +128,9 @@ async function load() {
     form.cron = task.cron ?? ''
     form.ipType = task.ipType || 'v4'
     form.speedTest = { ...DEFAULT_SPEED, ...(task.speedTest ?? {}) }
+    if (!form.speedTest.downloadBudgetMinutes || form.speedTest.downloadBudgetMinutes <= 0) {
+      form.speedTest.downloadBudgetMinutes = DEFAULT_SPEED.downloadBudgetMinutes
+    }
     form.healthCheck = normalizeHealthCheck(task.healthCheck)
     form.verify = normalizeVerify(task.verify)
     healthState.value = task.healthStatus
@@ -264,6 +268,16 @@ function validate(): string {
     if (!tg.rr.trim()) return t('tasks.edit.v.rr', { n })
   }
   if (form.update.recordCount < 1 || form.update.recordCount > 10) return t('tasks.edit.v.recordCount')
+  if (!form.speedTest.disableDownload && form.speedTest.downloadBudgetMinutes !== undefined) {
+    if (
+      !Number.isFinite(form.speedTest.downloadBudgetMinutes) ||
+      !Number.isInteger(form.speedTest.downloadBudgetMinutes) ||
+      form.speedTest.downloadBudgetMinutes < 1 ||
+      form.speedTest.downloadBudgetMinutes > 90
+    ) {
+      return t('tasks.edit.v.downloadBudget')
+    }
+  }
   if (form.speedTest.ipSource === 'custom') {
     if (showV4.value && !form.speedTest.ipv4Ranges.trim()) return t('tasks.edit.v.ipv4Ranges')
     if (showV6.value && !form.speedTest.ipv6Ranges.trim()) return t('tasks.edit.v.ipv6Ranges')
@@ -324,6 +338,13 @@ async function save() {
       minLatency: n(st.minLatency, 0),
       maxLossRate: n(st.maxLossRate, 1),
       minSpeed: n(st.minSpeed, 0),
+      downloadBudgetMinutes:
+        typeof st.downloadBudgetMinutes === 'number' &&
+        Number.isInteger(st.downloadBudgetMinutes) &&
+        st.downloadBudgetMinutes >= 1 &&
+        st.downloadBudgetMinutes <= 90
+          ? st.downloadBudgetMinutes
+          : DEFAULT_SPEED.downloadBudgetMinutes,
     },
     healthCheck: {
       enabled: !!form.healthCheck.enabled,
@@ -569,13 +590,16 @@ async function save() {
                 <FormItem :label="$t('tasks.edit.minSpeed')" flag="-sl" :help="$t('tasks.edit.minSpeedHelp')">
                   <NumInput v-model="form.speedTest.minSpeed" :min="0" :step="0.5" :decimals="2" suffix="MB/s" />
                 </FormItem>
-                <p
-                  v-if="form.speedTest.minSpeed > 0 && form.speedTest.maxLatency >= 9999"
-                  class="text-warning flex items-start gap-1 self-end pb-2 text-xs sm:col-span-2 lg:col-span-1"
-                >
-                  <TriangleAlert class="mt-0.5 size-3.5 shrink-0" />{{ $t('tasks.edit.minSpeedWarn') }}
-                </p>
+                <FormItem :label="$t('tasks.edit.downloadBudget')" :help="$t('tasks.edit.downloadBudgetHelp')">
+                  <NumInput v-model="form.speedTest.downloadBudgetMinutes" :min="1" :max="90" :suffix="$t('tasks.edit.minutesUnit')" />
+                </FormItem>
               </div>
+              <p
+                v-if="!form.speedTest.disableDownload && form.speedTest.minSpeed > 0 && form.speedTest.maxLatency >= 9999"
+                class="text-warning flex items-start gap-1 text-xs"
+              >
+                <TriangleAlert class="mt-0.5 size-3.5 shrink-0" />{{ $t('tasks.edit.minSpeedWarn') }}
+              </p>
             </section>
 
             <!-- 测速地址与 HTTPing -->

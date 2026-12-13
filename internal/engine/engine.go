@@ -326,8 +326,38 @@ var (
 	errVerifyFailed        = errors.New("候选 IP 均未通过协议验证，DNS 记录未修改")
 	errAllFailed           = errors.New("全部 DNS 记录更新失败")
 	// 中文原文同时用于通知，附带处理建议
-	errProxyDetected = errors.New("检测到测速流量经过代理，DNS 记录未修改；如为有意经代理测速，请把任务的测速网络改为「经代理」")
+	errProxyDetected    = errors.New("检测到测速流量经过代理，DNS 记录未修改；如为有意经代理测速，请把任务的测速网络改为「经代理」")
+	errLatencyAnomalous = errors.New("latency anomalous")
 )
+
+func taskDownloadBudget(ctx context.Context, cfg store.SpeedTestConfig, remainingTypes int) time.Duration {
+	budget := cfg.EffectiveDownloadBudget()
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return budget
+	}
+	// 预留给阶段 1、协议验证与 DNS 同步，避免双栈下前一类型耗尽全局超时
+	const globalReserve = 5 * time.Minute
+	rem := time.Until(deadline)
+	if rem <= 0 {
+		return 0
+	}
+	if remainingTypes < 1 {
+		remainingTypes = 1
+	}
+	avail := rem - globalReserve
+	if avail <= 0 {
+		avail = rem / 2
+	}
+	share := avail / time.Duration(remainingTypes)
+	if share < budget {
+		if share <= 0 {
+			return rem
+		}
+		return min(share, rem)
+	}
+	return budget
+}
 
 func messageKeyOf(err error) string {
 	switch {
@@ -400,7 +430,8 @@ func (e *Engine) runTask(ctx context.Context, task *store.Task, run *store.Run, 
 	best := map[string][]string{} // ipType → 选中的 IP
 	healthFilteredOut := false
 	verifyFailed := false
-	for _, t := range ipTypes(task.IPType) {
+	types := ipTypes(task.IPType)
+	for idx, t := range types {
 		typeCount := count
 		runCfg := task.SpeedTest
 		if run.Trigger == "health" {
@@ -410,8 +441,36 @@ func (e *Engine) runTask(ctx context.Context, task *store.Task, run *store.Run, 
 			runCfg = healthSelectionConfig(task, typeCount)
 		}
 		rl.Printf("━━ 开始 IPv%s 测速 ━━", strings.TrimPrefix(t, "v"))
-		res, err := e.CFST.Run(ctx, cfst.RunOptions{IPType: t, Config: runCfg,
-			WorkDir: e.TempDir, Tag: fmt.Sprintf("run%d", run.ID)}, rl)
+		budget := taskDownloadBudget(ctx, runCfg, len(types)-idx)
+		if cfgBudget := runCfg.EffectiveDownloadBudget(); budget > 0 && budget < cfgBudget && !runCfg.DisableDownload && runCfg.MinSpeed > 0 {
+			rl.Printf("受单次任务总超时限制，IPv%s 下载测速预算由 %d 分钟收窄为 %s",
+				strings.TrimPrefix(t, "v"), int(cfgBudget/time.Minute), budget.Round(time.Second))
+		}
+		var pingAnomaly bool
+		res, err := e.CFST.Run(ctx, cfst.RunOptions{
+			IPType:         t,
+			Config:         runCfg,
+			WorkDir:        e.TempDir,
+			Tag:            fmt.Sprintf("run%d", run.ID),
+			DownloadBudget: budget,
+			AfterPing: func(pingRes []store.SpeedResult) error {
+				if checkLatency && netcheck.LatencyAnomalous(pingRes) {
+					pingAnomaly = true
+					if run.ResultTotals == nil {
+						run.ResultTotals = map[string]int{}
+					}
+					run.ResultTotals[t] = len(pingRes)
+					run.Results = append(run.Results, pingRes[:min(len(pingRes), MaxStoredResults)]...)
+					rl.Printf("✗ IPv%s 延迟异常：几乎全部低于 5 ms 且彼此接近，符合本地代理直接完成 TCP 握手的特征", strings.TrimPrefix(t, "v"))
+					run.Network.ProxySuspected, run.Network.Reason = true, "latency"
+					return errLatencyAnomalous
+				}
+				return nil
+			},
+		}, rl)
+		if errors.Is(err, errLatencyAnomalous) || pingAnomaly {
+			break
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()

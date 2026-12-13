@@ -36,8 +36,8 @@ func DefaultTask() store.Task {
 		Cron:    "0 */6 * * *",
 		IPType:  "v4",
 		SpeedTest: store.SpeedTestConfig{Threads: 200, PingTimes: 4, DownloadCount: 10, DownloadTime: 10,
-			Port: 443, MaxLatency: 9999, MaxLossRate: 1, IPSource: "default",
-			NetworkMode: store.NetworkDirect},
+			Port: 443, MaxLatency: 9999, MaxLossRate: 1, DownloadBudgetMinutes: store.DefaultDownloadBudgetMinutes,
+			IPSource: "default", NetworkMode: store.NetworkDirect},
 		HealthCheck: store.DefaultHealthCheckConfig(),
 		Verify:      store.DefaultVerifyConfig(),
 		Update:      store.UpdatePolicy{RecordCount: 1, SkipUnchanged: true},
@@ -66,6 +66,9 @@ func (s *Server) view(t store.Task, last map[uint]*store.Run) taskView {
 	}
 	if t.NotifierIDs == nil {
 		t.NotifierIDs = []uint{}
+	}
+	if t.SpeedTest.DownloadBudgetMinutes <= 0 {
+		t.SpeedTest.DownloadBudgetMinutes = store.DefaultDownloadBudgetMinutes
 	}
 	t.HealthCheck = t.HealthCheck.WithDefaults()
 	t.Verify = t.Verify.WithDefaults()
@@ -139,6 +142,9 @@ func normalizeTaskIn(st *store.Store, t *store.Task) error {
 	if sp.MaxLossRate < 0 || sp.MaxLossRate > 1 {
 		return i18n.New("丢包率上限需在 0-1 之间")
 	}
+	if err := normalizeDownloadBudget(sp); err != nil {
+		return err
+	}
 	if sp.NetworkMode != store.NetworkProxy {
 		sp.NetworkMode = store.NetworkDirect
 	} else {
@@ -187,6 +193,16 @@ func normalizeTaskIn(st *store.Store, t *store.Task) error {
 	}
 	if t.NotifierIDs == nil {
 		t.NotifierIDs = []uint{}
+	}
+	return nil
+}
+
+func normalizeDownloadBudget(sp *store.SpeedTestConfig) error {
+	if sp.DownloadBudgetMinutes == 0 {
+		sp.DownloadBudgetMinutes = store.DefaultDownloadBudgetMinutes
+	}
+	if sp.DownloadBudgetMinutes < store.MinDownloadBudgetMinutes || sp.DownloadBudgetMinutes > store.MaxDownloadBudgetMinutes {
+		return i18n.New("下载测速时间预算需在 1-90 分钟之间")
 	}
 	return nil
 }
