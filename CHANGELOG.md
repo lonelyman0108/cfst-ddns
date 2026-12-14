@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 自 2.0.0 起由 [release-please](https://github.com/googleapis/release-please) 根据约定式提交自动生成。
 
+## [2.6.0](https://github.com/lonelyman0108/cfst-ddns/compare/v2.5.0...v2.6.0) (2026-12-14)
+
+
+### 新功能
+
+* **cfst:** 支持速度下限场景的两阶段分批测速与下载时间预算 ([#28](https://github.com/lonelyman0108/cfst-ddns/issues/28)) ([e6cf28f](https://github.com/lonelyman0108/cfst-ddns/commit/e6cf28f38eb1577311efffc75cebfc4cb7d0a400))
+* **notify:** 细化通知事件订阅并支持任务级覆盖与同类异常去重 ([#30](https://github.com/lonelyman0108/cfst-ddns/issues/30)) ([2306f1a](https://github.com/lonelyman0108/cfst-ddns/commit/2306f1a82222f3f7cd0340213db1e0647c809ce3))
+
 ## [2.5.0](https://github.com/lonelyman0108/cfst-ddns/compare/v2.4.0...v2.5.0) (2026-11-22)
 
 
