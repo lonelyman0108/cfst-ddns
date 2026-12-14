@@ -40,10 +40,29 @@ func Open(path string, box *secret.Box) (*Store, error) {
 		return nil, err
 	}
 	sqlDB.SetMaxOpenConns(1) // SQLite 单写者，避免 SQLITE_BUSY
-	if err := db.AutoMigrate(&User{}, &KV{}, &Account{}, &Notifier{}, &Task{}, &Run{}, &RecordState{}, &HealthState{}, &HealthCheck{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &KV{}, &Account{}, &Notifier{}, &Task{}, &Run{}, &RecordState{}, &HealthState{}, &HealthCheck{}, &NotifyState{}); err != nil {
 		return nil, fmt.Errorf("数据库迁移失败: %w", err)
 	}
+	if err := migrateNotifierEvents(db); err != nil {
+		return nil, fmt.Errorf("迁移通知事件配置失败: %w", err)
+	}
 	return &Store{DB: db, box: box}, nil
+}
+
+// migrateNotifierEvents 将历史仅配置布尔开关的通知渠道无损迁移到细粒度 events 字段。
+func migrateNotifierEvents(db *gorm.DB) error {
+	var rows []Notifier
+	if err := db.Where("events IS NULL OR events = ''").Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		n := &rows[i]
+		n.Events = LegacyEventsFromFlags(n.OnSuccess, n.OnFailure, n.OnlyOnChange, n.OnUpdate)
+		if err := db.Model(n).Select("events").Updates(n).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // WithDB 返回使用指定连接（如事务）的副本。
@@ -135,6 +154,8 @@ func (s *Store) ListNotifiers() ([]Notifier, error) {
 			return nil, err
 		}
 		list[i].Config = cfg
+		list[i].Events = list[i].EffectiveEvents()
+		list[i].SyncLegacyFlags()
 	}
 	return list, nil
 }
@@ -149,16 +170,46 @@ func (s *Store) GetNotifier(id uint) (*Notifier, error) {
 		return nil, err
 	}
 	n.Config = cfg
+	n.Events = n.EffectiveEvents()
+	n.SyncLegacyFlags()
 	return &n, nil
 }
 
 func (s *Store) SaveNotifier(n *Notifier) error {
+	n.Events = n.EffectiveEvents()
+	n.SyncLegacyFlags()
 	enc, err := s.sealConfig(n.Config)
 	if err != nil {
 		return err
 	}
 	n.ConfigEnc = enc
 	return s.DB.Save(n).Error
+}
+
+// ---------- 通知去重状态 ----------
+
+func (s *Store) GetNotifyState(taskID, notifierID uint, scope string) (*NotifyState, error) {
+	var state NotifyState
+	err := s.DB.First(&state, "task_id = ? AND notifier_id = ? AND scope = ?", taskID, notifierID, scope).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return &NotifyState{TaskID: taskID, NotifierID: notifierID, Scope: scope}, nil
+		}
+		return nil, err
+	}
+	return &state, nil
+}
+
+func (s *Store) SaveNotifyState(state NotifyState) error {
+	state.UpdatedAt = time.Now()
+	return s.DB.Save(&state).Error
+}
+
+func (s *Store) ResetNotifyStates(taskID uint, scopes ...string) error {
+	if len(scopes) == 0 {
+		return nil
+	}
+	return s.DB.Where("task_id = ? AND scope IN ?", taskID, scopes).Delete(&NotifyState{}).Error
 }
 
 // ---------- 任务 ----------

@@ -173,6 +173,15 @@ CI（分支 `ci/nightly`）：
 - [x] 通知渠道新增「新版本提醒」（新建时默认开启，引导向导同步）；同一版本只推送一次（KV `update_notified_version`）；正文去掉版本标题与 Docker 段，纯文本渠道还原链接文字，截断到 500 字
 - [x] 系统信息区显示检查状态与「立即检查」；侧栏头像提示点与用户菜单入口；四种语言
 
+### P13 细粒度通知与异常去重 — ✅（分支 `feat/granular-notifications`，2026-12-14 用户确认方案）
+- [x] 定义 10 项细粒度事件：任务执行（`dns_updated` / `ip_unchanged` / `partial_failed` / `no_qualified_ip` / `verify_failed` / `proxy_detected` / `run_failed`）、健康检查（`health_triggered` / `health_recovered`）与系统（`update_available`）；历史数据库与旧备份自动无损迁移兼容
+- [x] 支持「通知渠道默认 + 任务级覆写」（`Task.notify`：`channel` / `custom`，任务级覆写事件列表与可选去重开关）
+- [x] 支持「连续同类异常去重」（`deduplicateFailures`，`notify_states` 按任务 × 渠道 × `run`/`health` 双轨道独立去重，恢复或异常类型变更自动重置，并在恢复通知中附注静默次数）
+- [x] 补全健康检查事件通知：`health_triggered`（连续异常达到阈值并成功入队重测时）与 `health_recovered`（由降级态 `HealthState.degraded` 恢复健康时）
+- [x] `notify.Message` 补充 `Event` / `Level` 元数据，Webhook 支持 `{{event}}` / `{{level}}`，ntfy 按严重级别自动选标签
+- [x] 前端新增可复用事件选择器 `NotifyEventPicker`（含预设与分组全选），更新通知渠道页、任务编辑页与引导向导；四种语言全覆盖
+- [x] 隔离实例真实浏览器（sctl 无痕 Chrome）四语言 × 多宽度实测走查
+
 ## 4. 验证记录
 
 | 日期 | 阶段 | 内容 | 结果 |
@@ -193,6 +202,7 @@ CI（分支 `ci/nightly`）：
 | 2026-10-30 | P12 | `ci/nightly`：actionlint 通过（顺带修复 `sha256sum *` 的 SC2035）；实际运行见下一行 | 通过 |
 | 2026-10-30 | P12 | `feat/update-check`：`go vet`、`go test ./...`（新增 update 渠道判断 / 版本比较 / 缓存，engine 推送去重与正文清理）；`pnpm build`；隔离实例注入 `v2.1.0` + 40 位提交号 + 构建号 57：系统信息显示 `0123456`、`#57`，真实 GitHub 返回 v2.2.0 可更新，第二次命中缓存；启动 2 分钟后后台检查只向开启提醒的渠道推送 1 次；设置页 zh-CN 1440 / en 390 / ja 768 与通知渠道页 ja 1024 无溢出 | 通过 |
 | 2026-10-30 | P12 | Actions：#14 合并后 nightly #44 全部任务成功，metadata 只生成 `nightly` / `nightly-bundled`，Docker Hub 上 `latest` / `latest-bundled` 更新时间仍为 v2.2.0 发版时，`releases/latest` 仍为 v2.2.0；#15 合并后 nightly #46 通过固定地址下载 darwin_arm64 包，`version` 输出 `v2.2.0-nightly.46 (commit d1cdf34, build #46)`，运行后更新检测为 nightly 渠道、最新即当前、不提示更新；release-please 正常生成 Release PR #16（2.3.0） | 通过 |
+| 2026-12-14 | P13 | `go vet ./... && go test ./...`（新增存储迁移/去重状态、Webhook `{{event}}/{{level}}`、ntfy 级别标签、事件分类/任务级覆写/双轨道去重/健康检查异常与恢复、API 兼容与备份恢复单测，以及 i18n 全量覆盖测试）；`cd web && pnpm install --frozen-lockfile && pnpm build` + 四语言 21 份 locale 键一致性校验；无痕 Chrome + sctl 隔离实例走查通知渠道列表/编辑弹窗/预设保存/任务编辑页自定义覆盖/引导向导第 3 步，覆盖 zh-CN 1440 / en 1024 / zh-TW 768 / ja 390，修复 390px 移动端任务渠道行截断挤压并复测确认零横向溢出、前端控制台零错误 | 通过 |
 
 ## 5. 阻塞与风险
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/lonelyman0108/cfst-ddns/internal/notify"
+	"github.com/lonelyman0108/cfst-ddns/internal/store"
 	"github.com/lonelyman0108/cfst-ddns/internal/update"
 )
 
@@ -58,7 +59,14 @@ func BuildUpdateMessage(prefix string, info update.Info) notify.Message {
 		txt.WriteString("\n" + info.URL)
 		md.WriteString("\n[查看发布说明](" + info.URL + ")")
 	}
-	return notify.Message{Title: title, Content: txt.String(), Markdown: md.String(), Success: true}
+	return notify.Message{
+		Title:    title,
+		Content:  txt.String(),
+		Markdown: md.String(),
+		Success:  true,
+		Event:    store.NotifyEventUpdateAvailable,
+		Level:    EventLevel(store.NotifyEventUpdateAvailable),
+	}
 }
 
 func truncateRunes(s string, n int) string {
@@ -84,7 +92,7 @@ func (e *Engine) NotifyUpdate(info update.Info) {
 	sent := false
 	for i := range list {
 		n := &list[i]
-		if !n.Enabled || !n.OnUpdate {
+		if !n.Enabled || !n.Subscribes(store.NotifyEventUpdateAvailable) {
 			continue
 		}
 		if err := Send(n, msg); err != nil {

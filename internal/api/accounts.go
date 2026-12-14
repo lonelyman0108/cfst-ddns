@@ -287,15 +287,24 @@ func (s *Server) listNotifiers(c *gin.Context) {
 }
 
 type notifierReq struct {
-	ID           uint          `json:"id"` // 仅测试接口使用：编辑已保存渠道时用于补齐被掩码的密钥
-	Name         string        `json:"name"`
-	Type         string        `json:"type"`
-	Enabled      bool          `json:"enabled"`
-	Config       schema.Config `json:"config"`
-	OnSuccess    bool          `json:"onSuccess"`
-	OnFailure    bool          `json:"onFailure"`
-	OnlyOnChange bool          `json:"onlyOnChange"`
-	OnUpdate     bool          `json:"onUpdate"`
+	ID                  uint          `json:"id"` // 仅测试接口使用：编辑已保存渠道时用于补齐被掩码的密钥
+	Name                string        `json:"name"`
+	Type                string        `json:"type"`
+	Enabled             bool          `json:"enabled"`
+	Config              schema.Config `json:"config"`
+	Events              *[]string     `json:"events"`
+	DeduplicateFailures bool          `json:"deduplicateFailures"`
+	OnSuccess           bool          `json:"onSuccess"`
+	OnFailure           bool          `json:"onFailure"`
+	OnlyOnChange        bool          `json:"onlyOnChange"`
+	OnUpdate            bool          `json:"onUpdate"`
+}
+
+func resolveNotifierEvents(req notifierReq) ([]string, error) {
+	if req.Events != nil {
+		return store.NormalizeNotifyEvents(*req.Events, true)
+	}
+	return store.LegacyEventsFromFlags(req.OnSuccess, req.OnFailure, req.OnlyOnChange, req.OnUpdate), nil
 }
 
 func (s *Server) createNotifier(c *gin.Context) {
@@ -308,9 +317,20 @@ func (s *Server) createNotifier(c *gin.Context) {
 		failMsg(c, http.StatusBadRequest, "不支持的通知渠道")
 		return
 	}
-	n := store.Notifier{Name: strings.TrimSpace(req.Name), Type: req.Type, Enabled: req.Enabled,
-		Config: meta.ApplyDefaults(meta.Clean(req.Config)), OnSuccess: req.OnSuccess, OnFailure: req.OnFailure, OnlyOnChange: req.OnlyOnChange,
-		OnUpdate: req.OnUpdate}
+	events, err := resolveNotifierEvents(req)
+	if err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	n := store.Notifier{
+		Name:                strings.TrimSpace(req.Name),
+		Type:                req.Type,
+		Enabled:             req.Enabled,
+		Config:              meta.ApplyDefaults(meta.Clean(req.Config)),
+		Events:              events,
+		DeduplicateFailures: req.DeduplicateFailures,
+	}
+	n.SyncLegacyFlags()
 	if n.Name == "" {
 		n.Name = i18n.T(lang(c), meta.Name)
 	}
@@ -339,6 +359,11 @@ func (s *Server) updateNotifier(c *gin.Context) {
 		dbFail(c, err)
 		return
 	}
+	events, err := resolveNotifierEvents(req)
+	if err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
 	meta, _ := notify.Meta(n.Type)
 	n.Config = meta.ApplyDefaults(meta.Merge(n.Config, req.Config))
 	if err := notify.Validate(n.Type, n.Config); err != nil {
@@ -348,7 +373,10 @@ func (s *Server) updateNotifier(c *gin.Context) {
 	if name := strings.TrimSpace(req.Name); name != "" {
 		n.Name = name
 	}
-	n.Enabled, n.OnSuccess, n.OnFailure, n.OnlyOnChange, n.OnUpdate = req.Enabled, req.OnSuccess, req.OnFailure, req.OnlyOnChange, req.OnUpdate
+	n.Enabled = req.Enabled
+	n.Events = events
+	n.DeduplicateFailures = req.DeduplicateFailures
+	n.SyncLegacyFlags()
 	if err := s.Store.SaveNotifier(n); err != nil {
 		dbFail(c, err)
 		return
@@ -365,6 +393,7 @@ func (s *Server) deleteNotifier(c *gin.Context) {
 		dbFail(c, err)
 		return
 	}
+	_ = s.Store.DB.Where("notifier_id = ?", id).Delete(&store.NotifyState{}).Error
 	// 从任务中移除引用
 	tasks, _ := s.Store.ListTasks()
 	for _, t := range tasks {
@@ -385,8 +414,14 @@ func (s *Server) deleteNotifier(c *gin.Context) {
 func testMessage(prefix string) notify.Message {
 	now := time.Now().Format("2006-01-02 15:04:05")
 	content := "这是一条来自 cfst-ddns 的测试通知。\n如果你看到这条消息，说明通知渠道配置正确。\n\n时间: " + now
-	return notify.Message{Title: strings.TrimSpace(prefix + " 测试通知"), Content: content,
-		Markdown: "这是一条来自 **cfst-ddns** 的测试通知。\n\n如果你看到这条消息，说明通知渠道配置正确。\n\n时间: " + now, Success: true}
+	return notify.Message{
+		Title:    strings.TrimSpace(prefix + " 测试通知"),
+		Content:  content,
+		Markdown: "这是一条来自 **cfst-ddns** 的测试通知。\n\n如果你看到这条消息，说明通知渠道配置正确。\n\n时间: " + now,
+		Success:  true,
+		Event:    "test",
+		Level:    notify.LevelInfo,
+	}
 }
 
 func (s *Server) testNotifierConfig(c *gin.Context) {

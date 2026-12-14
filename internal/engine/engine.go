@@ -102,11 +102,20 @@ func (e *Engine) executeJob(ctx context.Context, j job) {
 	}
 	defer func() { e.mu.Lock(); delete(e.healthPending, j.taskID); e.mu.Unlock() }()
 	result, err := e.HealthJob(ctx, j.taskID)
-	if err == nil && result.TriggerFullRun && ctx.Err() == nil {
-		_, err = e.enqueue(j.taskID, "health", false, result.CheckID)
-	}
 	if err != nil {
 		e.Log.Warn("健康检查失败", "task", j.taskID, "err", err)
+		return
+	}
+	if result.Recovered && ctx.Err() == nil {
+		e.notifyHealthRecovered(j.taskID, &result.Check)
+	}
+	if result.TriggerFullRun && ctx.Err() == nil {
+		runID, enqErr := e.enqueue(j.taskID, "health", false, result.CheckID)
+		if enqErr != nil {
+			e.Log.Warn("健康检查触发重测失败", "task", j.taskID, "err", enqErr)
+			return
+		}
+		e.notifyHealthTriggered(j.taskID, &result.Check, runID, result.ConsecutiveFailures)
 	}
 }
 

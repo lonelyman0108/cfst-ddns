@@ -368,15 +368,27 @@ func (s *Server) restore(c *gin.Context) {
 			return
 		}
 	}
-	for _, n := range b.Notifiers {
+	for i := range b.Notifiers {
+		n := &b.Notifiers[i]
 		if _, ok := notify.Meta(n.Type); !ok {
 			failMsg(c, http.StatusBadRequest, "备份中包含不支持的通知渠道: %s", n.Type)
 			return
 		}
+		if n.Events != nil {
+			events, err := store.NormalizeNotifyEvents(n.Events, true)
+			if err != nil {
+				fail(c, http.StatusBadRequest, err)
+				return
+			}
+			n.Events = events
+		} else {
+			n.Events = store.LegacyEventsFromFlags(n.OnSuccess, n.OnFailure, n.OnlyOnChange, n.OnUpdate)
+		}
+		n.SyncLegacyFlags()
 	}
 	old, _ := s.Store.ListTasks()
 	err := s.Store.DB.Transaction(func(tx *gorm.DB) error {
-		for _, m := range []any{&store.HealthState{}, &store.HealthCheck{}, &store.Task{}, &store.Account{}, &store.Notifier{}, &store.RecordState{}} {
+		for _, m := range []any{&store.HealthState{}, &store.HealthCheck{}, &store.NotifyState{}, &store.Task{}, &store.Account{}, &store.Notifier{}, &store.RecordState{}} {
 			if err := tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(m).Error; err != nil {
 				return err
 			}
@@ -402,6 +414,9 @@ func (s *Server) restore(c *gin.Context) {
 				return err
 			}
 			if err := normalizeHealthConfig(&b.Tasks[i].HealthCheck, b.Tasks[i].Verify.Enabled); err != nil {
+				return err
+			}
+			if err := normalizeTaskNotify(&b.Tasks[i].Notify); err != nil {
 				return err
 			}
 			if err := tx.Create(&b.Tasks[i]).Error; err != nil {

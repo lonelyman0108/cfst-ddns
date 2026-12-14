@@ -23,7 +23,7 @@ import {
   UserRoundKey,
 } from '@lucide/vue'
 import { accountsApi, notifiersApi, tasksApi } from '@/api'
-import type { Account, DNSRecord, IPType, Notifier, SpeedTestConfig, Target, Task, TaskInput, VerifyMode } from '@/api/types'
+import type { Account, DNSRecord, IPType, Notifier, NotifyEvent, SpeedTestConfig, Target, Task, TaskInput, TaskNotifyEvent, TaskNotifyMode, VerifyMode } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardAction } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -41,6 +41,7 @@ import CronInput from '@/components/CronInput.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import HealthHistory from '@/components/HealthHistory.vue'
 import FormItem from '@/components/FormItem.vue'
+import NotifyEventPicker from '@/components/NotifyEventPicker.vue'
 import NumInput from '@/components/NumInput.vue'
 import SettingRow from '@/components/SettingRow.vue'
 import SuggestInput from '@/components/SuggestInput.vue'
@@ -49,7 +50,7 @@ import { confirm } from '@/composables/useConfirm'
 import { useMetaStore } from '@/stores/meta'
 import { describeCron } from '@/utils/cron'
 import { fmtTime, fromNow, ipTypeLabel } from '@/utils/format'
-import { normalizeHealthCheck, normalizeVerify } from '@/api/types'
+import { DEFAULT_NOTIFIER_EVENTS, TASK_NOTIFY_EVENTS, normalizeHealthCheck, normalizeTaskNotify, normalizeVerify, notifierEffectiveEvents } from '@/api/types'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -101,6 +102,7 @@ const form = reactive<TaskInput>({
   speedTest: { ...DEFAULT_SPEED },
   healthCheck: normalizeHealthCheck(),
   verify: normalizeVerify(),
+  notify: normalizeTaskNotify(),
   update: { recordCount: 1, skipUnchanged: true },
   targets: [],
   notifierIds: [],
@@ -133,6 +135,7 @@ async function load() {
     }
     form.healthCheck = normalizeHealthCheck(task.healthCheck)
     form.verify = normalizeVerify(task.verify)
+    form.notify = normalizeTaskNotify(task.notify)
     healthState.value = task.healthStatus
     healthNextRunAt.value = task.healthNextRunAt ?? null
     form.update = Object.assign({ recordCount: 1, skipUnchanged: true }, task.update ?? {})
@@ -240,6 +243,48 @@ function toggleNotifier(id: number, on: boolean) {
   if (on) s.add(id)
   else s.delete(id)
   form.notifierIds = [...s]
+}
+
+function notifierSummary(nt: Notifier) {
+  const taskEvents = notifierEffectiveEvents(nt).filter((ev) => ev !== 'update_available')
+  const parts = [meta.notifierName(nt.type)]
+  parts.push(taskEvents.length ? t('tasks.edit.notifierEventCount', { n: taskEvents.length }) : t('notifiers.never'))
+  if (!nt.enabled) parts.push(t('common.disabled'))
+  return parts.join(' · ')
+}
+
+function setNotifyMode(v: unknown) {
+  const mode: TaskNotifyMode = v === 'custom' ? 'custom' : 'channel'
+  form.notify.mode = mode
+  if (mode === 'custom' && form.notify.events.length === 0) {
+    const union = new Set<TaskNotifyEvent>()
+    for (const nt of notifiers.value) {
+      if (!form.notifierIds.includes(nt.id)) continue
+      for (const ev of notifierEffectiveEvents(nt)) {
+        if (ev !== 'update_available') union.add(ev)
+      }
+    }
+    const seed = union.size
+      ? TASK_NOTIFY_EVENTS.filter((ev) => union.has(ev))
+      : DEFAULT_NOTIFIER_EVENTS.filter((ev): ev is TaskNotifyEvent => ev !== 'update_available')
+    form.notify.events = [...seed]
+  }
+}
+
+function setTaskNotifyEvents(events: NotifyEvent[]) {
+  form.notify.events = events.filter((ev): ev is TaskNotifyEvent => ev !== 'update_available')
+}
+
+const taskDedupMode = computed<'inherit' | 'on' | 'off'>(() => {
+  if (form.notify.deduplicateFailures === true) return 'on'
+  if (form.notify.deduplicateFailures === false) return 'off'
+  return 'inherit'
+})
+
+function setTaskDedupMode(v: unknown) {
+  if (v === 'on') form.notify.deduplicateFailures = true
+  else if (v === 'off') form.notify.deduplicateFailures = false
+  else form.notify.deduplicateFailures = null
 }
 
 /** 经代理测速时后端强制 HTTPing */
@@ -365,6 +410,11 @@ async function save() {
       timeoutSeconds: n(form.verify.timeoutSeconds, 5),
       maxCandidates: n(form.verify.maxCandidates, 15),
       concurrency: n(form.verify.concurrency, 5),
+    },
+    notify: {
+      mode: form.notify.mode === 'custom' ? 'custom' : 'channel',
+      events: [...form.notify.events],
+      deduplicateFailures: form.notify.mode === 'custom' ? (form.notify.deduplicateFailures ?? null) : null,
     },
     update: { recordCount: n(form.update.recordCount, 1), skipUnchanged: form.update.skipUnchanged },
     targets: form.targets.map((t) => ({
@@ -762,44 +812,74 @@ async function save() {
           :next-run-at="healthNextRunAt"
         />
 
-        <!-- 更新策略 + 通知 -->
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle class="flex items-center gap-2"><SlidersHorizontal class="text-muted-foreground size-4" />{{ $t('tasks.edit.updatePolicy') }}</CardTitle>
-            </CardHeader>
-            <CardContent class="grid grid-cols-1 gap-3">
-              <FormItem :label="$t('tasks.edit.recordCount')" :help="$t('tasks.edit.recordCountHelp')">
-                <NumInput v-model="form.update.recordCount" :min="1" :max="10" :suffix="$t('tasks.edit.recordUnit')" class="max-w-40" />
-              </FormItem>
-              <div class="divide-y rounded-md border">
-                <SettingRow :label="$t('tasks.edit.skipUnchanged')" :description="$t('tasks.edit.skipUnchangedDesc')">
-                  <Switch v-model="form.update.skipUnchanged" />
-                </SettingRow>
-              </div>
-            </CardContent>
-          </Card>
+        <!-- 更新策略 -->
+        <Card>
+          <CardHeader>
+            <CardTitle class="flex items-center gap-2"><SlidersHorizontal class="text-muted-foreground size-4" />{{ $t('tasks.edit.updatePolicy') }}</CardTitle>
+          </CardHeader>
+          <CardContent class="grid grid-cols-1 gap-3">
+            <FormItem :label="$t('tasks.edit.recordCount')" :help="$t('tasks.edit.recordCountHelp')">
+              <NumInput v-model="form.update.recordCount" :min="1" :max="10" :suffix="$t('tasks.edit.recordUnit')" class="max-w-40" />
+            </FormItem>
+            <div class="divide-y rounded-md border">
+              <SettingRow :label="$t('tasks.edit.skipUnchanged')" :description="$t('tasks.edit.skipUnchangedDesc')">
+                <Switch v-model="form.update.skipUnchanged" />
+              </SettingRow>
+            </div>
+          </CardContent>
+        </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle class="flex items-center gap-2"><Bell class="text-muted-foreground size-4" />{{ $t('tasks.edit.notify') }}</CardTitle>
-              <CardDescription>
-                {{ $t('tasks.edit.notifyDesc') }} · <router-link to="/notifiers" class="text-primary hover:underline">{{ $t('tasks.edit.manage') }}</router-link>
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p v-if="!notifiers.length" class="text-muted-foreground text-xs">{{ $t('tasks.edit.noNotifiers') }}</p>
-              <div v-else class="divide-y rounded-md border">
-                <label v-for="nt in notifiers" :key="nt.id" class="hover:bg-accent/40 flex cursor-pointer items-center gap-3 px-3 py-2">
-                  <Checkbox :model-value="form.notifierIds.includes(nt.id)" @update:model-value="toggleNotifier(nt.id, !!$event)" />
-                  <BrandIcon kind="notifier" :type="nt.type" :name="meta.notifierName(nt.type)" class="size-6" />
-                  <span class="min-w-0 flex-1 truncate text-sm" :title="nt.name">{{ nt.name }}</span>
-                  <span class="text-muted-foreground text-xs">{{ meta.notifierName(nt.type) }}{{ nt.enabled ? '' : ` · ${$t('common.disabled')}` }}</span>
-                </label>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <!-- 通知 -->
+        <Card>
+          <CardHeader>
+            <CardTitle class="flex items-center gap-2"><Bell class="text-muted-foreground size-4" />{{ $t('tasks.edit.notify') }}</CardTitle>
+            <CardDescription>
+              {{ $t('tasks.edit.notifyDesc') }} · <router-link to="/notifiers" class="text-primary hover:underline">{{ $t('tasks.edit.manage') }}</router-link>
+            </CardDescription>
+          </CardHeader>
+          <CardContent class="grid grid-cols-1 gap-4">
+            <p v-if="!notifiers.length" class="text-muted-foreground text-xs">{{ $t('tasks.edit.noNotifiers') }}</p>
+            <div v-else class="divide-y rounded-md border">
+              <label v-for="nt in notifiers" :key="nt.id" class="hover:bg-accent/40 flex cursor-pointer items-center gap-3 px-3 py-2.5">
+                <Checkbox :model-value="form.notifierIds.includes(nt.id)" @update:model-value="toggleNotifier(nt.id, !!$event)" />
+                <BrandIcon kind="notifier" :type="nt.type" :name="meta.notifierName(nt.type)" class="size-6 shrink-0" />
+                <div class="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <span class="min-w-0 truncate text-sm" :title="nt.name">{{ nt.name }}</span>
+                  <span class="text-muted-foreground shrink-0 text-xs">
+                    {{ notifierSummary(nt) }}
+                  </span>
+                </div>
+              </label>
+            </div>
+
+            <template v-if="form.notifierIds.length">
+              <FormItem :label="$t('tasks.edit.notifyMode')" :help="form.notify.mode === 'custom' ? $t('tasks.edit.notifyModeCustomHelp') : $t('tasks.edit.notifyModeChannelHelp')">
+                <Tabs :model-value="form.notify.mode" @update:model-value="setNotifyMode">
+                  <TabsList class="h-9 w-full sm:w-auto">
+                    <TabsTrigger value="channel">{{ $t('tasks.edit.notifyModeChannel') }}</TabsTrigger>
+                    <TabsTrigger value="custom">{{ $t('tasks.edit.notifyModeCustom') }}</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </FormItem>
+
+              <template v-if="form.notify.mode === 'custom'">
+                <FormItem :label="$t('tasks.edit.notifyEvents')" :help="$t('tasks.edit.notifyEventsHelp')">
+                  <NotifyEventPicker :model-value="form.notify.events" @update:model-value="setTaskNotifyEvents" />
+                </FormItem>
+
+                <FormItem :label="$t('tasks.edit.notifyDedup')" :help="$t('tasks.edit.notifyDedupHelp')">
+                  <Tabs :model-value="taskDedupMode" @update:model-value="setTaskDedupMode">
+                    <TabsList class="h-9 w-full sm:w-auto">
+                      <TabsTrigger value="inherit">{{ $t('tasks.edit.notifyDedupInherit') }}</TabsTrigger>
+                      <TabsTrigger value="on">{{ $t('tasks.edit.notifyDedupOn') }}</TabsTrigger>
+                      <TabsTrigger value="off">{{ $t('tasks.edit.notifyDedupOff') }}</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                </FormItem>
+              </template>
+            </template>
+          </CardContent>
+        </Card>
 
         <!-- 吸底保存栏（仅在内容区宽度内） -->
         <div class="bg-background/85 sticky bottom-0 z-10 flex justify-end gap-2 border-t py-3 backdrop-blur">
@@ -846,6 +926,13 @@ async function save() {
             <div>
               <div class="text-muted-foreground text-xs">{{ $t('tasks.edit.notifiers') }}</div>
               <div class="mt-0.5">{{ form.notifierIds.length ? $t('tasks.edit.notifierCount', { n: form.notifierIds.length }) : $t('tasks.edit.noNotify') }}</div>
+              <div v-if="form.notifierIds.length" class="text-muted-foreground text-xs">
+                {{
+                  form.notify.mode === 'custom'
+                    ? $t('tasks.edit.notifySummaryCustom', { n: form.notify.events.length })
+                    : $t('tasks.edit.notifySummaryChannel')
+                }}
+              </div>
             </div>
           </CardContent>
         </Card>

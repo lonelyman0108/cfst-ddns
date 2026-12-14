@@ -79,3 +79,25 @@ func TestWebhookTextAndErrors(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestWebhookEventAndLevelPlaceholders(t *testing.T) {
+	srv, c := newServer(t, 200, "ok")
+	cfg := schema.Config{
+		"url":          srv.URL + "/hook?ev={{event}}&lv={{level}}",
+		"bodyTemplate": `{"event":"{{event}}","level":"{{level}}","status":"{{status}}"}`,
+	}
+	msg := testMsg
+	msg.Success = false
+	msg.Event = "no_qualified_ip"
+	msg.Level = LevelWarning
+	if err := mustNew(t, "webhook", cfg).Send(t.Context(), msg); err != nil {
+		t.Fatal(err)
+	}
+	m := c.JSON(t)
+	if m["event"] != "no_qualified_ip" || m["level"] != LevelWarning || m["status"] != "failure" {
+		t.Fatalf("body = %s", c.Body)
+	}
+	if len(c.Query["ev"]) != 1 || c.Query["ev"][0] != "no_qualified_ip" || len(c.Query["lv"]) != 1 || c.Query["lv"][0] != LevelWarning {
+		t.Fatalf("query = %v", c.Query)
+	}
+}

@@ -4,7 +4,15 @@ import { toast } from 'vue-sonner'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, CircleCheck, CircleX, ExternalLink, Loader2, Plus, Save, Send } from '@lucide/vue'
 import { notifiersApi } from '@/api'
-import type { Config, Notifier, TestResult, TypeMeta } from '@/api/types'
+import {
+  DEFAULT_NOTIFIER_EVENTS,
+  deriveLegacyFlags,
+  type Config,
+  type Notifier,
+  type NotifyEvent,
+  type TestResult,
+  type TypeMeta,
+} from '@/api/types'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +21,7 @@ import { Switch } from '@/components/ui/switch'
 import BrandIcon from '@/components/BrandIcon.vue'
 import FormItem from '@/components/FormItem.vue'
 import InlineLink from '@/components/InlineLink.vue'
+import NotifyEventPicker from '@/components/NotifyEventPicker.vue'
 import SchemaForm, { schemaDefaults } from '@/components/SchemaForm.vue'
 import SettingRow from '@/components/SettingRow.vue'
 import ToneBadge from '@/components/ToneBadge.vue'
@@ -31,10 +40,8 @@ const form = reactive({
   name: '',
   nameError: '',
   config: {} as Config,
-  onSuccess: true,
-  onFailure: true,
-  onlyOnChange: false,
-  onUpdate: true,
+  events: [...DEFAULT_NOTIFIER_EVENTS] as NotifyEvent[],
+  deduplicateFailures: false,
   testing: false,
   saving: false,
   result: null as TestResult | null,
@@ -55,6 +62,8 @@ function pick(t: TypeMeta) {
   form.type = t.type
   form.config = schemaDefaults(t.fields)
   form.name = t.name
+  form.events = [...DEFAULT_NOTIFIER_EVENTS]
+  form.deduplicateFailures = false
   form.result = null
   form.key++
 }
@@ -76,16 +85,16 @@ async function save() {
   form.nameError = form.name.trim() ? '' : 'onboarding.nameRequired'
   if (form.nameError || !schemaRef.value?.validate()) return
   form.saving = true
+  const events = [...form.events]
   try {
     await notifiersApi.create({
       name: form.name.trim(),
       type: form.type,
       enabled: true,
       config: { ...form.config },
-      onSuccess: form.onSuccess,
-      onFailure: form.onFailure,
-      onlyOnChange: form.onlyOnChange,
-      onUpdate: form.onUpdate,
+      events,
+      deduplicateFailures: form.deduplicateFailures,
+      ...deriveLegacyFlags(events),
     })
     toast.success(t('onboarding.notifier.added'))
     form.type = ''
@@ -134,14 +143,12 @@ async function save() {
             <Input id="ob-ntf-name" v-model="form.name" maxlength="64" />
           </FormItem>
           <SchemaForm v-if="typeMeta" :key="form.key" ref="schemaRef" v-model="form.config" :fields="typeMeta.fields" />
+          <FormItem :label="t('notifiers.events')" :help="t('notifiers.eventsHelp')">
+            <NotifyEventPicker v-model="form.events" include-system />
+          </FormItem>
           <div class="divide-y rounded-lg border">
-            <SettingRow :label="t('onboarding.notifier.onSuccess')" for="ob-on-success"><Switch id="ob-on-success" v-model="form.onSuccess" /></SettingRow>
-            <SettingRow :label="t('onboarding.notifier.onFailure')" for="ob-on-failure"><Switch id="ob-on-failure" v-model="form.onFailure" /></SettingRow>
-            <SettingRow :label="t('onboarding.notifier.onlyOnChange')" :description="t('onboarding.notifier.onlyOnChangeDesc')" for="ob-on-change">
-              <Switch id="ob-on-change" v-model="form.onlyOnChange" />
-            </SettingRow>
-            <SettingRow :label="t('onboarding.notifier.onUpdate')" :description="t('onboarding.notifier.onUpdateDesc')" for="ob-on-update">
-              <Switch id="ob-on-update" v-model="form.onUpdate" />
+            <SettingRow :label="t('notifiers.deduplicateFailures')" :description="t('notifiers.deduplicateFailuresHelp')" for="ob-dedup">
+              <Switch id="ob-dedup" v-model="form.deduplicateFailures" />
             </SettingRow>
           </div>
           <Alert v-if="form.result" :class="form.result.ok ? 'border-success/40 bg-success/5' : 'border-destructive/40 bg-destructive/5'">

@@ -35,8 +35,11 @@ type HealthTargetIP struct {
 }
 
 type HealthJobResult struct {
-	CheckID        uint
-	TriggerFullRun bool
+	CheckID             uint
+	Check               store.HealthCheck
+	TriggerFullRun      bool
+	Recovered           bool
+	ConsecutiveFailures int
 }
 
 func healthTargetKey(tg store.Target, typ string) string {
@@ -551,6 +554,7 @@ func (e *Engine) HealthJob(parent context.Context, taskID uint) (HealthJobResult
 		if err != nil {
 			return err
 		}
+		prevDegraded := state.Degraded || (state.Status == store.HealthStatusUnhealthy && state.ConsecutiveFailures >= max(1, task.HealthCheck.ConsecutiveFailures))
 		if check.Status == store.HealthStatusHealthy || check.Status == store.HealthStatusUnhealthy {
 			if state.SnapshotFingerprint != snapshot {
 				state.ConsecutiveFailures = 0
@@ -566,16 +570,25 @@ func (e *Engine) HealthJob(parent context.Context, taskID uint) (HealthJobResult
 			state.ConsecutiveFailures = 0
 			healthy := true
 			state.LastHealthy = &healthy
+			if prevDegraded {
+				state.Degraded = false
+				result.Recovered = true
+			}
 		case store.HealthStatusUnhealthy:
 			state.ConsecutiveFailures++
 			healthy := false
 			state.LastHealthy = &healthy
+			if state.ConsecutiveFailures >= max(1, task.HealthCheck.ConsecutiveFailures) || result.TriggerFullRun {
+				state.Degraded = true
+			}
 		}
+		result.ConsecutiveFailures = state.ConsecutiveFailures
 		if err := st.CreateHealthCheck(&check); err != nil {
 			return err
 		}
 		return st.SaveHealthState(*state)
 	})
 	result.CheckID = check.ID
+	result.Check = check
 	return result, err
 }

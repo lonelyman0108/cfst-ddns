@@ -167,3 +167,90 @@ func TestHealthRetentionAndStaleRunLinks(t *testing.T) {
 		t.Fatal("active run purged")
 	}
 }
+
+func TestNotifierEventsMigrationAndNormalize(t *testing.T) {
+	box, err := secret.New("mig-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(t.TempDir(), "mig.db")
+	st, err := Open(dbPath, box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 用原生 SQL 模拟旧版本表里 events 为 NULL 的记录
+	stmts := []string{
+		`INSERT INTO notifiers (name, type, enabled, config_enc, events, on_success, on_failure, only_on_change, on_update) VALUES ('n1', 'webhook', 1, '', NULL, 1, 1, 1, 0)`,
+		`INSERT INTO notifiers (name, type, enabled, config_enc, events, on_success, on_failure, only_on_change, on_update) VALUES ('n2', 'webhook', 1, '', '', 1, 0, 0, 1)`,
+		`INSERT INTO notifiers (name, type, enabled, config_enc, events, on_success, on_failure, only_on_change, on_update) VALUES ('n3', 'webhook', 1, '', NULL, 0, 0, 0, 0)`,
+	}
+	for _, sql := range stmts {
+		if err := st.DB.Exec(sql).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	st.Close()
+
+	st2, err := Open(dbPath, box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st2.Close()
+
+	list, err := st2.ListNotifiers()
+	if err != nil || len(list) != 3 {
+		t.Fatalf("list=%+v err=%v", list, err)
+	}
+	if !list[0].Subscribes(NotifyEventDNSUpdated) || list[0].Subscribes(NotifyEventIPUnchanged) ||
+		!list[0].Subscribes(NotifyEventNoQualifiedIP) || list[0].Subscribes(NotifyEventHealthTriggered) ||
+		list[0].Subscribes(NotifyEventUpdateAvailable) {
+		t.Fatalf("n1 migrated events unexpected: %v", list[0].Events)
+	}
+	if !list[1].Subscribes(NotifyEventDNSUpdated) || !list[1].Subscribes(NotifyEventIPUnchanged) ||
+		list[1].Subscribes(NotifyEventRunFailed) || !list[1].Subscribes(NotifyEventUpdateAvailable) {
+		t.Fatalf("n2 migrated events unexpected: %v", list[1].Events)
+	}
+	if len(list[2].Events) != 0 {
+		t.Fatalf("n3 should have empty events, got %v", list[2].Events)
+	}
+	var rawEvents string
+	st2.DB.Raw("SELECT events FROM notifiers WHERE name = 'n3'").Scan(&rawEvents)
+	if rawEvents != "[]" {
+		t.Fatalf("n3 raw events = %q, want []", rawEvents)
+	}
+
+	if _, err := NormalizeNotifyEvents([]string{"unknown_event"}, true); err == nil {
+		t.Fatal("expected error for unknown event")
+	}
+	if _, err := NormalizeNotifyEvents([]string{NotifyEventUpdateAvailable}, false); err == nil {
+		t.Fatal("expected error for update_available at task scope")
+	}
+	got, err := NormalizeNotifyEvents([]string{NotifyEventRunFailed, NotifyEventDNSUpdated, NotifyEventRunFailed}, false)
+	if err != nil || len(got) != 2 || got[0] != NotifyEventDNSUpdated || got[1] != NotifyEventRunFailed {
+		t.Fatalf("normalized=%v err=%v", got, err)
+	}
+}
+
+func TestNotifyStateLifecycle(t *testing.T) {
+	st := open(t)
+	s, err := st.GetNotifyState(1, 2, NotifyScopeRun)
+	if err != nil || s.LastEvent != "" || s.SuppressedCount != 0 {
+		t.Fatalf("default state=%+v err=%v", s, err)
+	}
+	s.LastEvent = NotifyEventNoQualifiedIP
+	s.SuppressedCount = 3
+	if err := st.SaveNotifyState(*s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetNotifyState(1, 2, NotifyScopeRun)
+	if err != nil || got.LastEvent != NotifyEventNoQualifiedIP || got.SuppressedCount != 3 {
+		t.Fatalf("saved state=%+v err=%v", got, err)
+	}
+	if err := st.ResetNotifyStates(1, NotifyScopeRun); err != nil {
+		t.Fatal(err)
+	}
+	after, err := st.GetNotifyState(1, 2, NotifyScopeRun)
+	if err != nil || after.LastEvent != "" || after.SuppressedCount != 0 {
+		t.Fatalf("after reset=%+v err=%v", after, err)
+	}
+}
