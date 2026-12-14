@@ -151,12 +151,86 @@ export interface DNSRecord {
 }
 
 // ---------- 通知渠道 ----------
+export type TaskNotifyEvent =
+  | 'dns_updated'
+  | 'ip_unchanged'
+  | 'partial_failed'
+  | 'no_qualified_ip'
+  | 'verify_failed'
+  | 'proxy_detected'
+  | 'run_failed'
+  | 'health_triggered'
+  | 'health_recovered'
+
+export type NotifyEvent = TaskNotifyEvent | 'update_available'
+
+export const TASK_NOTIFY_EVENTS: TaskNotifyEvent[] = [
+  'dns_updated',
+  'ip_unchanged',
+  'partial_failed',
+  'no_qualified_ip',
+  'verify_failed',
+  'proxy_detected',
+  'run_failed',
+  'health_triggered',
+  'health_recovered',
+]
+
+export const ALL_NOTIFY_EVENTS: NotifyEvent[] = [...TASK_NOTIFY_EVENTS, 'update_available']
+
+export const DEFAULT_NOTIFIER_EVENTS: NotifyEvent[] = [
+  'dns_updated',
+  'partial_failed',
+  'no_qualified_ip',
+  'verify_failed',
+  'proxy_detected',
+  'run_failed',
+  'health_triggered',
+  'health_recovered',
+  'update_available',
+]
+
+export const ESSENTIAL_NOTIFIER_EVENTS: NotifyEvent[] = [
+  'dns_updated',
+  'partial_failed',
+  'proxy_detected',
+  'run_failed',
+  'health_triggered',
+  'health_recovered',
+  'update_available',
+]
+
+export type TaskNotifyMode = 'channel' | 'custom'
+
+export interface TaskNotifyConfig {
+  mode: TaskNotifyMode
+  events: TaskNotifyEvent[]
+  /** custom 模式下可选覆盖连续同类异常去重；null 或省略表示沿用渠道设置 */
+  deduplicateFailures?: boolean | null
+}
+
+export const DEFAULT_TASK_NOTIFY: TaskNotifyConfig = {
+  mode: 'channel',
+  events: [],
+  deduplicateFailures: null,
+}
+
+export function normalizeTaskNotify(value?: Partial<TaskNotifyConfig> | null): TaskNotifyConfig {
+  return {
+    mode: value?.mode === 'custom' ? 'custom' : 'channel',
+    events: Array.isArray(value?.events) ? [...value.events] : [],
+    deduplicateFailures: typeof value?.deduplicateFailures === 'boolean' ? value.deduplicateFailures : null,
+  }
+}
+
 export interface Notifier {
   id: number
   name: string
   type: string
   enabled: boolean
   config: Config
+  events: NotifyEvent[]
+  deduplicateFailures: boolean
   onSuccess: boolean
   onFailure: boolean
   onlyOnChange: boolean
@@ -167,6 +241,37 @@ export interface Notifier {
 }
 
 export type NotifierInput = Omit<Notifier, 'id' | 'createdAt' | 'updatedAt'>
+
+export function notifierEffectiveEvents(n: Pick<Notifier, 'events' | 'onSuccess' | 'onFailure' | 'onlyOnChange' | 'onUpdate'>): NotifyEvent[] {
+  if (Array.isArray(n.events)) return n.events
+  const list: NotifyEvent[] = []
+  if (n.onSuccess) {
+    list.push('dns_updated')
+    if (!n.onlyOnChange) list.push('ip_unchanged')
+  }
+  if (n.onFailure) {
+    list.push('partial_failed', 'no_qualified_ip', 'verify_failed', 'proxy_detected', 'run_failed')
+  }
+  if (n.onUpdate) list.push('update_available')
+  return list
+}
+
+export function deriveLegacyFlags(events: NotifyEvent[]) {
+  const has = (e: NotifyEvent) => events.includes(e)
+  const hasDNSUpdated = has('dns_updated')
+  const hasIPUnchanged = has('ip_unchanged')
+  return {
+    onSuccess: hasDNSUpdated || hasIPUnchanged,
+    onlyOnChange: hasDNSUpdated && !hasIPUnchanged,
+    onFailure:
+      has('partial_failed') ||
+      has('no_qualified_ip') ||
+      has('verify_failed') ||
+      has('proxy_detected') ||
+      has('run_failed'),
+    onUpdate: has('update_available'),
+  }
+}
 
 // ---------- 任务 ----------
 export type IPType = 'v4' | 'v6' | 'both'
@@ -325,6 +430,7 @@ export interface Task {
   speedTest: SpeedTestConfig
   healthCheck: HealthCheckConfig
   verify: VerifyConfig
+  notify: TaskNotifyConfig
   update: UpdatePolicy
   targets: Target[]
   notifierIds: number[]
@@ -340,7 +446,7 @@ export interface Task {
 
 export type TaskInput = Pick<
   Task,
-  'name' | 'enabled' | 'cron' | 'ipType' | 'speedTest' | 'healthCheck' | 'verify' | 'update' | 'targets' | 'notifierIds'
+  'name' | 'enabled' | 'cron' | 'ipType' | 'speedTest' | 'healthCheck' | 'verify' | 'notify' | 'update' | 'targets' | 'notifierIds'
 >
 
 export interface RunStarted {

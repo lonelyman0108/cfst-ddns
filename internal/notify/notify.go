@@ -14,6 +14,14 @@ import (
 	"github.com/lonelyman0108/cfst-ddns/internal/schema"
 )
 
+// 通知消息级别。
+const (
+	LevelSuccess = "success"
+	LevelInfo    = "info"
+	LevelWarning = "warning"
+	LevelError   = "error"
+)
+
 // Message 是一条通知。Content 为纯文本，多行用 "\n" 分隔。
 // Markdown 为同一内容的 Markdown 版本，支持 Markdown 的渠道优先使用。
 type Message struct {
@@ -21,6 +29,8 @@ type Message struct {
 	Content  string
 	Markdown string
 	Success  bool
+	Event    string
+	Level    string
 }
 
 // Notifier 发送通知。

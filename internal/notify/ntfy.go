@@ -43,10 +43,21 @@ func (n *ntfy) Send(ctx context.Context, msg Message) error {
 		}
 	}
 	if len(tags) == 0 {
-		if msg.Success {
+		switch msg.Level {
+		case LevelSuccess:
 			tags = []string{"white_check_mark"}
-		} else {
+		case LevelInfo:
+			tags = []string{"information_source"}
+		case LevelWarning:
 			tags = []string{"warning"}
+		case LevelError:
+			tags = []string{"x"}
+		default:
+			if msg.Success {
+				tags = []string{"white_check_mark"}
+			} else {
+				tags = []string{"warning"}
+			}
 		}
 	}
 	// 使用 JSON 发布接口（POST 到服务器根路径），避免非 ASCII 标题放在 Header 中的编码问题

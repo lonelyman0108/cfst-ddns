@@ -153,17 +153,22 @@ func TestSyncTarget(t *testing.T) {
 }
 
 func TestBuildMessage(t *testing.T) {
-	run := &store.Run{Status: store.StatusSuccess, Message: "DNS 记录已更新", DurationMs: 61000,
+	run := &store.Run{Status: store.StatusSuccess, Changed: true, Message: "DNS 记录已更新", DurationMs: 61000,
 		Results: []store.SpeedResult{{IPType: "v4", Rank: 1, IP: "1.1.1.1", Latency: 50, Speed: 12.3, Colo: "HKG"}},
 		Changes: []store.DNSChange{{FQDN: "cdn.example.com", Type: "A", Action: "update", OldValue: "9.9.9.9", NewValue: "1.1.1.1"}}}
 	msg := BuildMessage("CFST DDNS", &store.Task{Name: "主任务"}, run)
-	if msg.Title != "CFST DDNS 成功 - 主任务" || !msg.Success {
-		t.Fatalf("title = %q", msg.Title)
+	if msg.Title != "CFST DDNS DNS 已变更 - 主任务" || !msg.Success || msg.Event != store.NotifyEventDNSUpdated {
+		t.Fatalf("msg = %+v", msg)
 	}
 	for _, want := range []string{"最优 IPv4: 1.1.1.1", "HKG", "[更新] cdn.example.com A 9.9.9.9 → 1.1.1.1", "耗时: 1m1s"} {
 		if !contains(msg.Content, want) {
 			t.Fatalf("content missing %q:\n%s", want, msg.Content)
 		}
+	}
+
+	unchanged := BuildMessage("CFST DDNS", &store.Task{Name: "主任务"}, &store.Run{Status: store.StatusSuccess, Changed: false, Message: "IP 未变化"})
+	if unchanged.Title != "CFST DDNS IP 未变化 - 主任务" || !unchanged.Success || unchanged.Event != store.NotifyEventIPUnchanged {
+		t.Fatalf("unchanged = %+v", unchanged)
 	}
 
 	// 失败或双栈部分类型无可用 IP 时，不展示未达标的 Rank=1 结果

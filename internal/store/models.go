@@ -36,18 +36,20 @@ type Account struct {
 
 // Notifier 为通知渠道，Config 加密后存于 ConfigEnc。
 type Notifier struct {
-	ID           uint          `gorm:"primaryKey" json:"id"`
-	Name         string        `gorm:"size:128" json:"name"`
-	Type         string        `gorm:"size:32" json:"type"`
-	Enabled      bool          `json:"enabled"`
-	ConfigEnc    string        `json:"-"`
-	Config       schema.Config `gorm:"-" json:"config"`
-	OnSuccess    bool          `json:"onSuccess"`
-	OnFailure    bool          `json:"onFailure"`
-	OnlyOnChange bool          `json:"onlyOnChange"`
-	OnUpdate     bool          `json:"onUpdate"` // 接收新版本提醒，与任务绑定无关
-	CreatedAt    time.Time     `json:"createdAt"`
-	UpdatedAt    time.Time     `json:"updatedAt"`
+	ID                  uint          `gorm:"primaryKey" json:"id"`
+	Name                string        `gorm:"size:128" json:"name"`
+	Type                string        `gorm:"size:32" json:"type"`
+	Enabled             bool          `json:"enabled"`
+	ConfigEnc           string        `json:"-"`
+	Config              schema.Config `gorm:"-" json:"config"`
+	Events              []string      `gorm:"serializer:json" json:"events"`
+	DeduplicateFailures bool          `gorm:"not null;default:false" json:"deduplicateFailures"`
+	OnSuccess           bool          `json:"onSuccess"`
+	OnFailure           bool          `json:"onFailure"`
+	OnlyOnChange        bool          `json:"onlyOnChange"`
+	OnUpdate            bool          `json:"onUpdate"` // 接收新版本提醒，与任务绑定无关
+	CreatedAt           time.Time     `json:"createdAt"`
+	UpdatedAt           time.Time     `json:"updatedAt"`
 }
 
 // SpeedTestConfig 对应 cfst 命令行参数。
@@ -202,6 +204,13 @@ type Target struct {
 	Line      string `json:"line"`
 }
 
+// TaskNotifyConfig 控制任务级别的通知覆盖策略。
+type TaskNotifyConfig struct {
+	Mode                string   `json:"mode"`                          // channel（沿用渠道默认）| custom（任务级覆写）
+	Events              []string `json:"events"`                        // custom 模式下生效的任务/健康事件列表
+	DeduplicateFailures *bool    `json:"deduplicateFailures,omitempty"` // custom 模式下可选覆写连续同类异常去重；nil 表示沿用渠道
+}
+
 // Task 为一个测速 + 更新任务。
 type Task struct {
 	ID          uint              `gorm:"primaryKey" json:"id"`
@@ -213,6 +222,7 @@ type Task struct {
 	Update      UpdatePolicy      `gorm:"serializer:json" json:"update"`
 	HealthCheck HealthCheckConfig `gorm:"serializer:json" json:"healthCheck"`
 	Verify      VerifyConfig      `gorm:"serializer:json" json:"verify"`
+	Notify      TaskNotifyConfig  `gorm:"serializer:json" json:"notify"`
 	Targets     []Target          `gorm:"serializer:json" json:"targets"`
 	NotifierIDs []uint            `gorm:"column:notifier_ids;serializer:json" json:"notifierIds"`
 	CreatedAt   time.Time         `json:"createdAt"`
@@ -232,11 +242,23 @@ type HealthState struct {
 	Status              string     `json:"status"`
 	SnapshotFingerprint string     `json:"snapshotFingerprint,omitempty"`
 	ConsecutiveFailures int        `json:"consecutiveFailures"`
+	Degraded            bool       `gorm:"not null;default:false" json:"degraded"`
 	LastCheckedAt       *time.Time `json:"lastCheckedAt"`
 	LastHealthy         *bool      `json:"lastHealthy"`
 	CooldownUntil       *time.Time `json:"cooldownUntil"`
 	LastTriggeredRunID  *uint      `json:"lastTriggeredRunId"`
 	UpdatedAt           time.Time  `json:"updatedAt"`
+}
+
+// NotifyState 记录任务在各通知渠道和事件轨道上的连续同类异常去重状态。
+type NotifyState struct {
+	TaskID          uint      `gorm:"primaryKey"`
+	NotifierID      uint      `gorm:"primaryKey"`
+	Scope           string    `gorm:"primaryKey;size:16"`
+	LastEvent       string    `gorm:"size:32"`
+	SuppressedCount int
+	LastNotifiedAt  time.Time
+	UpdatedAt       time.Time
 }
 
 // HealthResult 是一次健康检查中对单个当前 IP 的结果。

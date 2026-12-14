@@ -16,7 +16,7 @@ func init() {
 	registerHTTP(schema.TypeMeta{
 		Type:        "webhook",
 		Name:        "自定义 Webhook",
-		Description: "向任意 HTTP 地址发送通知，支持占位符 {{title}} {{content}} {{status}} {{time}}",
+		Description: "向任意 HTTP 地址发送通知，支持占位符 {{title}} {{content}} {{status}} {{event}} {{level}} {{time}}",
 		Fields: []schema.Field{
 			{Key: "url", Label: "请求地址", Type: schema.Text, Required: true,
 				Placeholder: "https://example.com/hook?msg={{title}}", Help: "地址中的占位符会被替换并做 URL 编码"},
@@ -29,7 +29,7 @@ func init() {
 				Help: "每行一个，格式为 Key: Value"},
 			{Key: "bodyTemplate", Label: "请求体模板", Type: schema.Textarea,
 				Placeholder: `{"title":"{{title}}","content":"{{content}}","status":"{{status}}","time":"{{time}}"}`,
-				Help:        "留空使用默认模板；JSON 模式下占位符的值会自动转义，表单模式下会做 URL 编码。{{status}} 为 success 或 failure"},
+				Help:        "留空使用默认模板；JSON 模式下占位符的值会自动转义，表单模式下会做 URL 编码。{{status}} 为 success 或 failure，{{event}} 为细粒度事件代码，{{level}} 为 success/info/warning/error"},
 		},
 	}, func(cfg schema.Config) (Notifier, error) { return &webhook{cfg}, nil })
 }
@@ -54,10 +54,20 @@ func webhookRender(tpl string, msg Message, escape func(string) string) string {
 	if msg.Success {
 		status = "success"
 	}
+	level := msg.Level
+	if level == "" {
+		if msg.Success {
+			level = LevelSuccess
+		} else {
+			level = LevelError
+		}
+	}
 	return strings.NewReplacer(
 		"{{title}}", escape(msg.Title),
 		"{{content}}", escape(msg.Content),
 		"{{status}}", escape(status),
+		"{{event}}", escape(msg.Event),
+		"{{level}}", escape(level),
 		"{{time}}", escape(now().Format("2006-01-02 15:04:05")),
 	).Replace(tpl)
 }

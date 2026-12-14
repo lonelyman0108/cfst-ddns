@@ -43,3 +43,26 @@ func TestNtfyBasicAuthAndError(t *testing.T) {
 		t.Errorf("失败时默认标签不符: %v", tags)
 	}
 }
+
+func TestNtfyLevelTags(t *testing.T) {
+	cases := []struct {
+		level string
+		want  string
+	}{
+		{LevelSuccess, "white_check_mark"},
+		{LevelInfo, "information_source"},
+		{LevelWarning, "warning"},
+		{LevelError, "x"},
+	}
+	for _, tc := range cases {
+		srv, c := newServer(t, 200, `{"id":"ok"}`)
+		msg := testMsg
+		msg.Level = tc.level
+		if err := mustNew(t, "ntfy", schema.Config{"server": srv.URL, "topic": "t"}).Send(t.Context(), msg); err != nil {
+			t.Fatalf("level=%s err=%v", tc.level, err)
+		}
+		if tags, _ := c.JSON(t)["tags"].([]any); len(tags) != 1 || tags[0] != tc.want {
+			t.Fatalf("level=%s tags=%v want=%s", tc.level, tags, tc.want)
+		}
+	}
+}

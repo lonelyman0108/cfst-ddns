@@ -56,7 +56,7 @@ interface UpdateInfo {
 
 - release（`vX.Y.Z`）比较 `releases/latest` 的版本号；nightly（`vX.Y.Z-nightly.N`）比较 `nightly` 预发布标题 `Nightly #N (sha)` 中的构建号；dev 不检查。
 - 结果在内存缓存 6 小时（失败 30 分钟）；`force=1` 立即检查。`settings.updateCheck` 为 false 且未带 `force` 时只返回已有结果，不访问 GitHub。
-- 开启自动检查时，启动 2 分钟后及之后每 12 小时在后台检查一次；发现新版本时推送给 `onUpdate` 为 true 的已启用渠道，同一版本只推送一次（KV `update_notified_version`），无可用渠道或全部失败时不记录、下次重试。
+- 开启自动检查时，启动 2 分钟后及之后每 12 小时在后台检查一次；发现新版本时推送给订阅了 `update_available` 事件（兼容字段 `onUpdate: true`）的已启用渠道，同一版本只推送一次（KV `update_notified_version`），无可用渠道或全部失败时不记录、下次重试。
 
 ## DNS 账号
 
@@ -79,13 +79,32 @@ interface DNSRecord { id: string; name: string /* 主机记录 rr，如 www、@ 
 ## 通知渠道
 
 ```ts
-interface Notifier { id: number; name: string; type: string; enabled: boolean; config: Config
-  onSuccess: boolean; onFailure: boolean; onlyOnChange: boolean
-  onUpdate: boolean  // 接收新版本提醒，与任务绑定无关，默认 false（界面新建时默认开启）
-  createdAt: string; updatedAt: string }
+type TaskNotifyEvent =
+  | 'dns_updated'      // 执行成功且实际修改了 DNS 记录
+  | 'ip_unchanged'     // 执行成功但 IP 未变化
+  | 'partial_failed'   // 部分 DNS 记录更新失败（status=partial）
+  | 'no_qualified_ip'  // 无可用或满足阈值的候选 IP（原记录保留）
+  | 'verify_failed'    // 候选 IP 均未通过协议验证（原记录保留）
+  | 'proxy_detected'   // 直连模式下检测到代理拦截或延迟异常
+  | 'run_failed'       // 全部 DNS 记录更新失败或测速进程执行报错
+  | 'health_triggered' // 健康检查连续异常达到阈值并触发重新测速
+  | 'health_recovered' // 异常状态下的任务重新检测为健康
+
+type NotifyEvent = TaskNotifyEvent | 'update_available' // 发现新版本（全局渠道级事件）
+
+interface Notifier {
+  id: number; name: string; type: string; enabled: boolean; config: Config
+  events: NotifyEvent[]          // 细粒度订阅事件列表；作为默认规则，可被任务级覆盖
+  deduplicateFailures: boolean   // 连续同类异常去重，默认 false
+  // 兼容字段（由 events 派生同步；旧客户端未传 events 时按以下字段映射）
+  onSuccess: boolean; onFailure: boolean; onlyOnChange: boolean; onUpdate: boolean
+  createdAt: string; updatedAt: string
+}
 ```
 
-所有基于 HTTP 的通知渠道（除 `smtp` 外）均在 `config` 中提供可选 `proxy` 字段（支持 `http://`、`https://`、`socks5://`、`socks5h://`），仅作用于该渠道发送通知，与测速链路隔离。
+- 渠道与任务去重规则：开启 `deduplicateFailures` 时，同一任务在 `run`（任务执行）与 `health`（健康检查）两条独立事件轨道上连续触发相同异常事件仅首次推送，恢复正常（`dns_updated` / `ip_unchanged` / `health_recovered`）或异常类型变化后自动重置；发送失败不写入去重态。恢复通知正文附注期间静默的同类异常次数。
+- 所有基于 HTTP 的通知渠道（除 `smtp` 外）均在 `config` 中提供可选 `proxy` 字段（支持 `http://`、`https://`、`socks5://`、`socks5h://`），仅作用于该渠道发送通知，与测速链路隔离。
+- 自定义 Webhook 支持占位符 `{{title}}`、`{{content}}`、`{{status}}`、`{{event}}`（细粒度事件代码，测试消息为 `test`）、`{{level}}`（`success` / `info` / `warning` / `error`）与 `{{time}}`。ntfy 未自定义 tags 时按 `level` 自动映射图标标签。
 
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
@@ -151,8 +170,14 @@ interface HealthStatus {
   lastCheckedAt: string | null
   lastHealthy: boolean | null
   consecutiveFailures: number
+  degraded: boolean             // 是否处于已触发过阈值的异常降级态，恢复健康时发出 health_recovered
   cooldownUntil: string | null
   lastTriggeredRunId: number | null
+}
+interface TaskNotifyConfig {
+  mode: 'channel' | 'custom'     // channel 沿用各渠道默认；custom 覆盖所有已选渠道的任务/健康事件
+  events: TaskNotifyEvent[]      // custom 模式下生效，不允许包含 update_available
+  deduplicateFailures?: boolean | null // custom 模式下可选覆盖异常去重；null 表示沿用渠道设置
 }
 interface HealthResult {
   targetKey: string; ipType: 'v4'|'v6'; ip: string
@@ -179,6 +204,7 @@ interface Task {
   speedTest: SpeedTestConfig; update: UpdatePolicy
   healthCheck: HealthCheckConfig
   verify: VerifyConfig
+  notify: TaskNotifyConfig
   targets: Target[]; notifierIds: number[]
   createdAt: string; updatedAt: string
   // 只读

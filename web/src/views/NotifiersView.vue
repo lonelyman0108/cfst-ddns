@@ -4,11 +4,19 @@ import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { ArrowLeft, Bell, CircleCheck, CircleX, EllipsisVertical, ExternalLink, Loader2, Pencil, Plus, RefreshCw, Send, Trash2 } from '@lucide/vue'
 import { notifiersApi } from '@/api'
-import type { Notifier, NotifierInput, TestResult, TypeMeta } from '@/api/types'
+import {
+  DEFAULT_NOTIFIER_EVENTS,
+  deriveLegacyFlags,
+  notifierEffectiveEvents,
+  type Notifier,
+  type NotifierInput,
+  type NotifyEvent,
+  type TestResult,
+  type TypeMeta,
+} from '@/api/types'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -21,11 +29,13 @@ import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
+import BrandIcon from '@/components/BrandIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FormItem from '@/components/FormItem.vue'
+import NotifyEventPicker from '@/components/NotifyEventPicker.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import SchemaForm, { mergeSchemaDefaults, schemaDefaults } from '@/components/SchemaForm.vue'
-import BrandIcon from '@/components/BrandIcon.vue'
+import SettingRow from '@/components/SettingRow.vue'
 import ToneBadge from '@/components/ToneBadge.vue'
 import TypePicker from '@/components/TypePicker.vue'
 import { confirm } from '@/composables/useConfirm'
@@ -39,6 +49,33 @@ const loading = ref(false)
 const loaded = ref(false)
 const testing = ref<Record<number, boolean>>({})
 const toggling = ref<Record<number, boolean>>({})
+
+const eventTone: Record<NotifyEvent, 'neutral' | 'primary' | 'success' | 'warning' | 'danger' | 'info'> = {
+  dns_updated: 'success',
+  ip_unchanged: 'neutral',
+  partial_failed: 'warning',
+  no_qualified_ip: 'warning',
+  verify_failed: 'warning',
+  proxy_detected: 'warning',
+  run_failed: 'danger',
+  health_triggered: 'warning',
+  health_recovered: 'success',
+  update_available: 'info',
+}
+
+const MAX_VISIBLE_BADGES = 4
+
+function cardEvents(n: Notifier) {
+  const all = notifierEffectiveEvents(n)
+  const visible = all.slice(0, MAX_VISIBLE_BADGES)
+  const overflow = all.slice(MAX_VISIBLE_BADGES)
+  return {
+    all,
+    visible,
+    overflowCount: overflow.length,
+    overflowTitle: overflow.map((ev) => t(`notifiers.eventMeta.${ev}.label`)).join('、'),
+  }
+}
 
 async function load() {
   loading.value = true
@@ -56,15 +93,15 @@ async function load() {
 onMounted(load)
 
 function toInput(n: Notifier): NotifierInput {
+  const events = notifierEffectiveEvents(n)
   return {
     name: n.name,
     type: n.type,
     enabled: n.enabled,
     config: { ...(n.config ?? {}) },
-    onSuccess: n.onSuccess,
-    onFailure: n.onFailure,
-    onlyOnChange: n.onlyOnChange,
-    onUpdate: n.onUpdate,
+    events: [...events],
+    deduplicateFailures: !!n.deduplicateFailures,
+    ...deriveLegacyFlags(events),
   }
 }
 
@@ -81,16 +118,18 @@ async function toggleEnabled(n: Notifier, v: boolean) {
 }
 
 // ---------- 对话框 ----------
-const emptyForm = (): NotifierInput => ({
-  name: '',
-  type: '',
-  enabled: true,
-  config: {},
-  onSuccess: true,
-  onFailure: true,
-  onlyOnChange: false,
-  onUpdate: true,
-})
+const emptyForm = (): NotifierInput => {
+  const events = [...DEFAULT_NOTIFIER_EVENTS]
+  return {
+    name: '',
+    type: '',
+    enabled: true,
+    config: {},
+    events,
+    deduplicateFailures: false,
+    ...deriveLegacyFlags(events),
+  }
+}
 
 const dlg = reactive({
   open: false,
@@ -153,7 +192,15 @@ async function save() {
   const ok = schemaRef.value?.validate() ?? false
   if (dlg.nameError || !ok) return
   dlg.saving = true
-  const body: NotifierInput = { ...dlg.form, name: dlg.form.name.trim(), config: { ...dlg.form.config } }
+  const events = [...dlg.form.events]
+  const body: NotifierInput = {
+    ...dlg.form,
+    name: dlg.form.name.trim(),
+    config: { ...dlg.form.config },
+    events,
+    deduplicateFailures: !!dlg.form.deduplicateFailures,
+    ...deriveLegacyFlags(events),
+  }
   try {
     if (editing.value) await notifiersApi.update(dlg.id, body)
     else await notifiersApi.create(body)
@@ -247,11 +294,16 @@ async function remove(n: Notifier) {
         </CardHeader>
         <CardContent class="flex flex-1 flex-wrap content-start items-center gap-1.5">
           <span class="text-muted-foreground text-xs">{{ t('notifiers.triggerPrefix') }}</span>
-          <ToneBadge v-if="n.onSuccess" tone="success">{{ t('notifiers.onSuccessShort') }}</ToneBadge>
-          <ToneBadge v-if="n.onFailure" tone="danger">{{ t('notifiers.onFailureShort') }}</ToneBadge>
-          <ToneBadge v-if="n.onlyOnChange" tone="warning">{{ t('notifiers.onlyOnChange') }}</ToneBadge>
-          <ToneBadge v-if="n.onUpdate" tone="info">{{ t('notifiers.onUpdateShort') }}</ToneBadge>
-          <span v-if="!n.onSuccess && !n.onFailure && !n.onUpdate" class="text-muted-foreground text-xs">{{ t('notifiers.never') }}</span>
+          <template v-if="cardEvents(n).all.length">
+            <ToneBadge v-for="ev in cardEvents(n).visible" :key="ev" :tone="eventTone[ev]">
+              {{ t(`notifiers.eventMeta.${ev}.short`) }}
+            </ToneBadge>
+            <ToneBadge v-if="cardEvents(n).overflowCount > 0" tone="neutral" :title="cardEvents(n).overflowTitle">
+              +{{ cardEvents(n).overflowCount }}
+            </ToneBadge>
+          </template>
+          <span v-else class="text-muted-foreground text-xs">{{ t('notifiers.never') }}</span>
+          <ToneBadge v-if="n.deduplicateFailures" tone="info">{{ t('notifiers.deduplicateShort') }}</ToneBadge>
         </CardContent>
         <CardFooter class="flex items-center justify-between border-t [.border-t]:pt-3">
           <span class="text-muted-foreground text-xs">{{ t('common.updatedAt', { time: fromNow(n.updatedAt) }) }}</span>
@@ -266,7 +318,7 @@ async function remove(n: Notifier) {
     </div>
 
     <Dialog v-model:open="dlg.open">
-      <DialogContent class="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-xl">
+      <DialogContent class="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-2xl">
         <DialogHeader class="border-b px-5 py-3.5">
           <DialogTitle>{{ editing ? t('notifiers.editTitle') : dlg.step === 1 ? t('notifiers.pickTitle') : t('notifiers.createTitle') }}</DialogTitle>
           <DialogDescription>{{ dlg.step === 1 ? t('notifiers.pickDescription') : t('notifiers.formDescription') }}</DialogDescription>
@@ -302,22 +354,14 @@ async function remove(n: Notifier) {
             <Alert v-else variant="destructive"><AlertTitle>{{ t('notifiers.unknownType', { type: dlg.form.type }) }}</AlertTitle></Alert>
 
             <Separator />
-            <FormItem :label="t('notifiers.trigger')">
-              <div class="flex flex-wrap gap-4">
-                <label class="flex cursor-pointer items-center gap-2 text-sm">
-                  <Checkbox :model-value="dlg.form.onSuccess" @update:model-value="dlg.form.onSuccess = !!$event" />{{ t('notifiers.onSuccess') }}
-                </label>
-                <label class="flex cursor-pointer items-center gap-2 text-sm">
-                  <Checkbox :model-value="dlg.form.onFailure" @update:model-value="dlg.form.onFailure = !!$event" />{{ t('notifiers.onFailure') }}
-                </label>
-              </div>
+            <FormItem :label="t('notifiers.events')" :help="t('notifiers.eventsHelp')">
+              <NotifyEventPicker v-model="dlg.form.events" include-system />
             </FormItem>
-            <FormItem :label="t('notifiers.onlyOnChange')" :help="t('notifiers.onlyOnChangeHelp')">
-              <div class="flex h-9 items-center"><Switch v-model="dlg.form.onlyOnChange" /></div>
-            </FormItem>
-            <FormItem :label="t('notifiers.onUpdate')" :help="t('notifiers.onUpdateHelp')">
-              <div class="flex h-9 items-center"><Switch v-model="dlg.form.onUpdate" /></div>
-            </FormItem>
+            <div class="divide-y rounded-lg border">
+              <SettingRow :label="t('notifiers.deduplicateFailures')" :description="t('notifiers.deduplicateFailuresHelp')" for="nt-dedup">
+                <Switch id="nt-dedup" v-model="dlg.form.deduplicateFailures" />
+              </SettingRow>
+            </div>
 
             <Alert v-if="dlg.result" :class="dlg.result.ok ? 'border-success/40 bg-success/5' : 'border-destructive/40 bg-destructive/5'">
               <CircleCheck v-if="dlg.result.ok" class="text-success!" />

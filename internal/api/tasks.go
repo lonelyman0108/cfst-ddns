@@ -40,6 +40,7 @@ func DefaultTask() store.Task {
 			IPSource: "default", NetworkMode: store.NetworkDirect},
 		HealthCheck: store.DefaultHealthCheckConfig(),
 		Verify:      store.DefaultVerifyConfig(),
+		Notify:      store.DefaultTaskNotifyConfig(),
 		Update:      store.UpdatePolicy{RecordCount: 1, SkipUnchanged: true},
 		Targets:     []store.Target{},
 		NotifierIDs: []uint{},
@@ -72,6 +73,7 @@ func (s *Server) view(t store.Task, last map[uint]*store.Run) taskView {
 	}
 	t.HealthCheck = t.HealthCheck.WithDefaults()
 	t.Verify = t.Verify.WithDefaults()
+	t.Notify = t.Notify.WithDefaults()
 	state, err := s.Store.GetHealthState(t.ID)
 	if err != nil {
 		state = &store.HealthState{TaskID: t.ID, Status: store.HealthStatusUnknown}
@@ -120,6 +122,9 @@ func normalizeTaskIn(st *store.Store, t *store.Task) error {
 		return err
 	}
 	if err := normalizeHealthConfig(&t.HealthCheck, t.Verify.Enabled); err != nil {
+		return err
+	}
+	if err := normalizeTaskNotify(&t.Notify); err != nil {
 		return err
 	}
 	t.Name = strings.TrimSpace(t.Name)
@@ -247,6 +252,24 @@ func normalizeVerifyConfig(cfg *store.VerifyConfig) error {
 	if cfg.Enabled && cfg.Host == "" {
 		return i18n.New("启用协议验证时必须填写验证域名（SNI / Host）")
 	}
+	return nil
+}
+
+func normalizeTaskNotify(cfg *store.TaskNotifyConfig) error {
+	*cfg = cfg.WithDefaults()
+	cfg.Mode = strings.ToLower(strings.TrimSpace(cfg.Mode))
+	switch cfg.Mode {
+	case "", store.NotifyModeChannel:
+		cfg.Mode = store.NotifyModeChannel
+	case store.NotifyModeCustom:
+	default:
+		return i18n.New("任务通知模式必须为 channel 或 custom")
+	}
+	events, err := store.NormalizeNotifyEvents(cfg.Events, false)
+	if err != nil {
+		return err
+	}
+	cfg.Events = events
 	return nil
 }
 
@@ -383,7 +406,7 @@ func (s *Server) deleteTask(c *gin.Context) {
 		if err := tx.Delete(&store.Task{}, id).Error; err != nil {
 			return err
 		}
-		for _, model := range []any{&store.RecordState{}, &store.HealthState{}, &store.HealthCheck{}} {
+		for _, model := range []any{&store.RecordState{}, &store.HealthState{}, &store.HealthCheck{}, &store.NotifyState{}} {
 			if err := tx.Where("task_id = ?", id).Delete(model).Error; err != nil {
 				return err
 			}
