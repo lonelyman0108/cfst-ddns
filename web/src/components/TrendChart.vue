@@ -102,6 +102,8 @@ const option = computed(() => {
     textStyle: { fontFamily: getComputedStyle(document.body).fontFamily },
     tooltip: {
       trigger: 'axis',
+      confine: true,
+      extraCssText: 'max-width: min(300px, calc(100vw - 32px)); white-space: normal; word-break: break-word;',
       backgroundColor: p.popover,
       borderColor: p.border,
       textStyle: { color: p.fg, fontSize: 12 },
@@ -110,15 +112,17 @@ const option = computed(() => {
     },
     legend: {
       type: 'scroll',
-      top: 0,
+      bottom: 0,
+      left: 0,
       right: 0,
       icon: 'roundRect',
       itemWidth: 10,
       itemHeight: 10,
+      formatter: (name: string) => (name.length > 26 ? `${name.slice(0, 25)}…` : name),
       textStyle: { color: p.muted, fontSize: 12 },
       pageTextStyle: { color: p.muted },
     },
-    grid: { left: 4, right: 8, top: 36, bottom: 4, containLabel: true },
+    grid: { left: 4, right: 8, top: 28, bottom: 32, containLabel: true },
     xAxis: {
       type: 'time',
       axisLine: { lineStyle: { color: p.border } },
@@ -141,7 +145,7 @@ const option = computed(() => {
 
 <template>
   <!-- vue-echarts 注入的非分层样式会覆盖 Tailwind 工具类，高度由外层容器决定 -->
-  <div class="h-72 w-full">
+  <div class="h-60 w-full sm:h-72">
     <v-chart :option="option" autoresize :update-options="{ notMerge: true }" />
   </div>
 </template>

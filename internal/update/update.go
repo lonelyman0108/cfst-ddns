@@ -8,7 +8,9 @@ package update
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -166,6 +168,15 @@ func (c *Checker) fetch(ctx context.Context, path string) (*Release, error) {
 		return nil, i18n.Errorf("访问 GitHub API 失败: %w", err)
 	}
 	if !resp.OK() {
+		if resp.Status == http.StatusForbidden && strings.Contains(strings.ToLower(string(resp.Body)), "rate limit") {
+			return nil, i18n.New("GitHub API 请求频率受限，请稍后重试")
+		}
+		var apiErr struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(resp.Body, &apiErr) == nil && strings.TrimSpace(apiErr.Message) != "" {
+			return nil, i18n.Errorf("GitHub API 返回 HTTP %d: %s", resp.Status, strings.TrimSpace(apiErr.Message))
+		}
 		return nil, i18n.Errorf("GitHub API 返回 HTTP %d: %s", resp.Status, httpx.Snippet(resp.Body))
 	}
 	var r Release

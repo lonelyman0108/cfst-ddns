@@ -34,4 +34,5 @@ export default {
     systemTheme: 'システムのテーマに合わせる',
   },
   updateAvailable: '新バージョン {version} があります',
+  toggleSidebar: 'サイドバーを切り替え',
 }

@@ -154,10 +154,10 @@ async function adopt(c: CfstCandidate) {
       </Alert>
 
       <Tabs v-model="mode">
-        <TabsList class="grid w-full grid-cols-3">
-          <TabsTrigger value="online">{{ t('onboarding.cfst.tabs.online') }}</TabsTrigger>
-          <TabsTrigger value="upload">{{ t('onboarding.cfst.tabs.upload') }}</TabsTrigger>
-          <TabsTrigger value="scan">{{ t('onboarding.cfst.tabs.scan') }}</TabsTrigger>
+        <TabsList class="grid h-auto w-full grid-cols-1 gap-1 sm:h-9 sm:grid-cols-3 sm:gap-0">
+          <TabsTrigger value="online" class="min-h-7.5 whitespace-normal text-center leading-tight">{{ t('onboarding.cfst.tabs.online') }}</TabsTrigger>
+          <TabsTrigger value="upload" class="min-h-7.5 whitespace-normal text-center leading-tight">{{ t('onboarding.cfst.tabs.upload') }}</TabsTrigger>
+          <TabsTrigger value="scan" class="min-h-7.5 whitespace-normal text-center leading-tight">{{ t('onboarding.cfst.tabs.scan') }}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="online" class="mt-3 grid grid-cols-1 gap-3">
@@ -180,7 +180,7 @@ async function adopt(c: CfstCandidate) {
             @click="fileInput?.click()"
           >
             <FileUp class="text-muted-foreground size-6" />
-            <span class="text-sm font-medium">{{ file ? file.name : t('onboarding.cfst.pickFile') }}</span>
+            <span class="max-w-full text-sm font-medium break-all">{{ file ? file.name : t('onboarding.cfst.pickFile') }}</span>
             <span class="text-muted-foreground text-xs">{{ file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : t('onboarding.cfst.maxSize') }}</span>
           </button>
           <input ref="fileInput" type="file" class="hidden" @change="onPick" />
@@ -195,7 +195,7 @@ async function adopt(c: CfstCandidate) {
         </TabsContent>
 
         <TabsContent value="scan" class="mt-3 grid grid-cols-1 gap-3">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <p class="text-muted-foreground text-sm">{{ t('onboarding.cfst.scanHint') }}</p>
             <Button variant="outline" size="sm" :disabled="scanning" @click="scan">
               <Loader2 v-if="scanning" class="animate-spin" /><ScanSearch v-else />{{ candidates ? t('onboarding.cfst.rescan') : t('onboarding.cfst.startScan') }}

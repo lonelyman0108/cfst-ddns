@@ -357,7 +357,7 @@ onMounted(() => {
               </div>
               <div>
                 <dt class="text-muted-foreground text-xs">{{ t('cfst.current.asset') }}</dt>
-                <dd class="mt-0.5 font-mono text-code">{{ status.asset || '-' }}</dd>
+                <dd class="mt-0.5 font-mono text-code break-all">{{ status.asset || '-' }}</dd>
               </div>
             </dl>
             <div v-if="!status.installed && !busy" class="grid grid-cols-1 gap-2">
@@ -387,54 +387,92 @@ onMounted(() => {
           <EmptyState v-else-if="releasesError" :icon="CircleAlert" compact :title="t('cfst.releases.loadFailed')" :description="t('cfst.releases.loadFailedHint')">
             <Button variant="outline" size="sm" @click="loadReleases"><RefreshCw />{{ t('common.retry') }}</Button>
           </EmptyState>
-          <div v-else class="max-h-[420px] overflow-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead class="pl-5">{{ t('cfst.releases.version') }}</TableHead>
-                  <TableHead>{{ t('cfst.releases.publishedAt') }}</TableHead>
-                  <TableHead class="w-44 pr-5 text-right">{{ t('common.actions') }}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow v-for="r in releases" :key="r.tag">
-                  <TableCell class="pl-5">
-                    <div class="flex items-center gap-2">
-                      <span class="font-mono text-sm font-medium">{{ r.tag }}</span>
-                      <ToneBadge v-if="isCurrent(r.tag)" tone="success">{{ t('cfst.releases.current') }}</ToneBadge>
-                      <ToneBadge v-if="latest?.tag === r.tag" tone="primary">{{ t('cfst.releases.latest') }}</ToneBadge>
-                    </div>
-                    <div v-if="r.name && r.name !== r.tag" class="text-muted-foreground max-w-60 truncate text-xs" :title="r.name">{{ r.name }}</div>
-                  </TableCell>
-                  <TableCell class="text-xs whitespace-nowrap" :title="fmtTime(r.publishedAt)">
-                    <div class="tabular-nums">{{ fmtTime(r.publishedAt, 'YYYY-MM-DD') }}</div>
-                    <div class="text-muted-foreground">{{ fromNow(r.publishedAt) }}</div>
-                  </TableCell>
-                  <TableCell class="w-44 pr-5">
-                    <div class="flex items-center justify-end gap-1">
-                      <Button v-if="r.assetAvailable" size="sm" variant="outline" class="w-24" :disabled="busy" @click="install(r.tag)">
-                        <Loader2 v-if="installing === r.tag" class="animate-spin" /><RotateCcw v-else-if="isCurrent(r.tag)" /><Download v-else />
-                        {{ isCurrent(r.tag) ? t('cfst.reinstall') : t('cfst.install') }}
-                      </Button>
-                      <Tooltip v-else>
-                        <TooltipTrigger as-child>
-                          <ToneBadge tone="neutral" class="w-24 cursor-default justify-center" tabindex="0">{{ t('cfst.releases.unsupported') }}</ToneBadge>
-                        </TooltipTrigger>
-                        <TooltipContent>{{ t('cfst.releases.noAsset', { platform: status ? `${status.os}/${status.arch}` : t('cfst.releases.thisPlatform') }) }}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger as-child>
-                          <Button variant="ghost" size="icon" class="text-muted-foreground size-8" as-child>
-                            <a :href="releaseUrl(r.tag)" target="_blank" rel="noopener" :aria-label="t('cfst.releases.viewTagOnGitHub', { tag: r.tag })"><ExternalLink /></a>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{{ t('cfst.releases.viewOnGitHub') }}</TooltipContent>
-                      </Tooltip>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
+          <div v-else class="max-h-[420px] overflow-y-auto">
+            <!-- 移动端堆叠列表：避免安装按钮与 GitHub 外链被裁切 -->
+            <div class="divide-y sm:hidden">
+              <div v-for="r in releases" :key="`m-${r.tag}`" class="grid grid-cols-1 gap-1.5 px-4 py-3">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-mono text-sm font-medium">{{ r.tag }}</span>
+                  <ToneBadge v-if="isCurrent(r.tag)" tone="success">{{ t('cfst.releases.current') }}</ToneBadge>
+                  <ToneBadge v-if="latest?.tag === r.tag" tone="primary">{{ t('cfst.releases.latest') }}</ToneBadge>
+                </div>
+                <div v-if="r.name && r.name !== r.tag" class="text-muted-foreground line-clamp-2 text-xs break-words" :title="r.name">{{ r.name }}</div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <span class="text-muted-foreground text-xs tabular-nums" :title="fmtTime(r.publishedAt)">
+                    {{ fmtTime(r.publishedAt, 'YYYY-MM-DD') }} · {{ fromNow(r.publishedAt) }}
+                  </span>
+                  <div class="flex shrink-0 items-center gap-1">
+                    <Button v-if="r.assetAvailable" size="sm" variant="outline" class="whitespace-nowrap" :disabled="busy" @click="install(r.tag)">
+                      <Loader2 v-if="installing === r.tag" class="animate-spin" /><RotateCcw v-else-if="isCurrent(r.tag)" /><Download v-else />
+                      {{ isCurrent(r.tag) ? t('cfst.reinstall') : t('cfst.install') }}
+                    </Button>
+                    <Tooltip v-else>
+                      <TooltipTrigger as-child>
+                        <ToneBadge tone="neutral" class="cursor-default justify-center whitespace-nowrap" tabindex="0">{{ t('cfst.releases.unsupported') }}</ToneBadge>
+                      </TooltipTrigger>
+                      <TooltipContent>{{ t('cfst.releases.noAsset', { platform: status ? `${status.os}/${status.arch}` : t('cfst.releases.thisPlatform') }) }}</TooltipContent>
+                    </Tooltip>
+                    <Button variant="ghost" size="icon" class="text-muted-foreground size-8 shrink-0" as-child>
+                      <a :href="releaseUrl(r.tag)" target="_blank" rel="noopener" :aria-label="t('cfst.releases.viewTagOnGitHub', { tag: r.tag })" :title="t('cfst.releases.viewOnGitHub')"><ExternalLink /></a>
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 桌面端表格：固定列宽防止长版本说明把操作列顶出容器 -->
+            <div class="hidden sm:block">
+              <Table class="table-fixed">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead class="pl-5">{{ t('cfst.releases.version') }}</TableHead>
+                    <TableHead class="hidden w-28 xl:table-cell">{{ t('cfst.releases.publishedAt') }}</TableHead>
+                    <TableHead class="w-44 pr-5 text-right whitespace-nowrap">{{ t('common.actions') }}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow v-for="r in releases" :key="r.tag">
+                    <TableCell class="min-w-0 pl-5 whitespace-normal">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-mono text-sm font-medium">{{ r.tag }}</span>
+                        <ToneBadge v-if="isCurrent(r.tag)" tone="success">{{ t('cfst.releases.current') }}</ToneBadge>
+                        <ToneBadge v-if="latest?.tag === r.tag" tone="primary">{{ t('cfst.releases.latest') }}</ToneBadge>
+                      </div>
+                      <div v-if="r.name && r.name !== r.tag" class="text-muted-foreground min-w-0 truncate text-xs" :title="r.name">{{ r.name }}</div>
+                      <div class="text-muted-foreground mt-0.5 text-xs tabular-nums xl:hidden" :title="fmtTime(r.publishedAt)">
+                        {{ fmtTime(r.publishedAt, 'YYYY-MM-DD') }} · {{ fromNow(r.publishedAt) }}
+                      </div>
+                    </TableCell>
+                    <TableCell class="hidden text-xs whitespace-nowrap xl:table-cell" :title="fmtTime(r.publishedAt)">
+                      <div class="tabular-nums">{{ fmtTime(r.publishedAt, 'YYYY-MM-DD') }}</div>
+                      <div class="text-muted-foreground">{{ fromNow(r.publishedAt) }}</div>
+                    </TableCell>
+                    <TableCell class="pr-5 whitespace-nowrap">
+                      <div class="flex items-center justify-end gap-1">
+                        <Button v-if="r.assetAvailable" size="sm" variant="outline" class="min-w-22 whitespace-nowrap" :disabled="busy" @click="install(r.tag)">
+                          <Loader2 v-if="installing === r.tag" class="animate-spin" /><RotateCcw v-else-if="isCurrent(r.tag)" /><Download v-else />
+                          {{ isCurrent(r.tag) ? t('cfst.reinstall') : t('cfst.install') }}
+                        </Button>
+                        <Tooltip v-else>
+                          <TooltipTrigger as-child>
+                            <ToneBadge tone="neutral" class="min-w-22 cursor-default justify-center whitespace-nowrap" tabindex="0">{{ t('cfst.releases.unsupported') }}</ToneBadge>
+                          </TooltipTrigger>
+                          <TooltipContent>{{ t('cfst.releases.noAsset', { platform: status ? `${status.os}/${status.arch}` : t('cfst.releases.thisPlatform') }) }}</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger as-child>
+                            <Button variant="ghost" size="icon" class="text-muted-foreground size-8 shrink-0" as-child>
+                              <a :href="releaseUrl(r.tag)" target="_blank" rel="noopener" :aria-label="t('cfst.releases.viewTagOnGitHub', { tag: r.tag })"><ExternalLink /></a>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{{ t('cfst.releases.viewOnGitHub') }}</TooltipContent>
+                        </Tooltip>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -540,12 +578,12 @@ onMounted(() => {
 
     <!-- 自动识别 -->
     <Dialog v-model:open="scan.open">
-      <DialogContent class="flex max-h-[85vh] flex-col sm:max-w-2xl">
+      <DialogContent class="flex max-h-[85dvh] flex-col sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{{ t('cfst.scan.title') }}</DialogTitle>
           <DialogDescription>{{ t('cfst.scan.description') }}</DialogDescription>
         </DialogHeader>
-        <div class="-mx-6 min-h-0 flex-1 overflow-y-auto px-6">
+        <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4 sm:-mx-6 sm:px-6">
           <div v-if="scan.loading" class="grid grid-cols-1 gap-2"><Skeleton v-for="i in 3" :key="i" class="h-16" /></div>
           <EmptyState
             v-else-if="!scan.list.length"
@@ -557,7 +595,7 @@ onMounted(() => {
             <Button variant="outline" size="sm" @click="(scan.open = false), openUpload()"><Upload />{{ t('cfst.upload.title') }}</Button>
           </EmptyState>
           <div v-else class="divide-y rounded-md border">
-            <div v-for="c in scan.list" :key="c.path" class="flex items-center gap-3 px-3 py-2.5">
+            <div v-for="c in scan.list" :key="c.path" class="flex flex-wrap items-center gap-3 px-3 py-2.5 sm:flex-nowrap">
               <div class="min-w-0 flex-1">
                 <div class="font-mono text-code break-all">{{ c.path }}</div>
                 <div class="mt-1 flex flex-wrap items-center gap-1.5">

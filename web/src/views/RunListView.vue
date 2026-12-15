@@ -153,9 +153,9 @@ async function doPurge() {
       <Button variant="outline" size="sm" class="text-destructive hover:text-destructive" @click="purge.open = true"><Eraser />{{ t('runs.list.purge') }}</Button>
     </PageHeader>
 
-    <div class="flex flex-wrap gap-2">
+    <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
       <Select :model-value="query.taskId" @update:model-value="setTask">
-        <SelectTrigger class="w-48"><SelectValue /></SelectTrigger>
+        <SelectTrigger class="w-full sm:w-48"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem :value="ALL">{{ t('runs.list.allTasks') }}</SelectItem>
           <SelectSeparator v-if="tasks.length" />
@@ -163,7 +163,7 @@ async function doPurge() {
         </SelectContent>
       </Select>
       <Select :model-value="query.status" @update:model-value="setStatus">
-        <SelectTrigger class="w-36"><SelectValue /></SelectTrigger>
+        <SelectTrigger class="w-full sm:w-36"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem :value="ALL">{{ t('runs.list.allStatus') }}</SelectItem>
           <SelectSeparator />
@@ -185,82 +185,127 @@ async function doPurge() {
       <EmptyState v-else-if="!items.length" :icon="History" :title="t('runs.list.emptyTitle')" :description="t('runs.list.emptyDesc')">
         <Button size="sm" variant="outline" @click="router.push('/tasks')">{{ t('runs.list.goTasks') }}</Button>
       </EmptyState>
-      <Table v-else>
-        <TableHeader>
-          <TableRow class="bg-muted/30 hover:bg-muted/30">
-            <TableHead class="w-16 pl-5">#</TableHead>
-            <TableHead>{{ t('common.status') }}</TableHead>
-            <TableHead>{{ t('runs.list.colTask') }}</TableHead>
-            <TableHead>{{ t('runs.list.colBestIp') }}</TableHead>
-            <TableHead class="text-right">{{ t('runs.list.colLatencySpeed') }}</TableHead>
-            <TableHead class="hidden xl:table-cell text-center">{{ t('runs.list.colChanged') }}</TableHead>
-            <TableHead>{{ t('runs.list.colStartedAt') }}</TableHead>
-            <TableHead class="hidden xl:table-cell text-right">{{ t('runs.duration') }}</TableHead>
-            <TableHead class="hidden xl:table-cell">{{ t('runs.message') }}</TableHead>
-            <TableHead class="w-28 pr-5 text-right">{{ t('common.actions') }}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow v-for="r in items" :key="r.id">
-            <TableCell class="text-muted-foreground pl-5 font-mono text-code">{{ r.id }}</TableCell>
-            <TableCell>
-              <div class="flex flex-wrap items-center gap-1.5">
+      <template v-else>
+        <!-- 移动端卡片列表：点击整行打开抽屉，操作按钮与延迟/IP 完整呈现 -->
+        <div class="divide-y md:hidden">
+          <div v-for="r in items" :key="`m-${r.id}`" class="hover:bg-accent/40 grid cursor-pointer grid-cols-1 gap-2 p-4 transition-colors" @click="view(r)">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                 <StatusBadge :status="r.status" />
                 <ToneBadge v-if="r.dryRun" tone="info" :title="t('runs.dryRunTip')">{{ t('runs.dryRun') }}</ToneBadge>
+                <span class="text-muted-foreground text-xs whitespace-nowrap" :title="fmtTime(r.startedAt || r.createdAt)">
+                  <span class="font-mono">#{{ r.id }}</span> · {{ fromNow(r.startedAt || r.createdAt) }}
+                </span>
               </div>
-            </TableCell>
-            <TableCell class="min-w-40 whitespace-normal wrap-anywhere">
-              <router-link :to="`/tasks/${r.taskId}`" class="line-clamp-2 font-medium hover:underline" :title="r.taskName">{{ r.taskName }}</router-link>
-              <div class="text-muted-foreground text-xs">{{ runTriggerLabel[r.trigger] ?? r.trigger }}</div>
-              <!-- 窄屏隐藏「说明」列时显示在任务名下方 -->
-              <div v-if="r.message" class="text-muted-foreground line-clamp-2 text-xs xl:hidden" :title="runMessage(r)">{{ runMessage(r) }}</div>
-            </TableCell>
-            <TableCell class="text-code min-w-32 font-mono whitespace-normal break-all">
-              <div v-if="r.bestIPv4">{{ r.bestIPv4 }}</div>
-              <div v-if="r.bestIPv6">{{ r.bestIPv6 }}</div>
-              <span v-if="!r.bestIPv4 && !r.bestIPv6" class="text-muted-foreground">-</span>
-            </TableCell>
-            <TableCell class="text-right text-xs tabular-nums">
-              <div>{{ fmtLatency(r.bestLatency) }}</div>
-              <div class="text-muted-foreground">{{ fmtSpeed(r.bestSpeed) }}</div>
-            </TableCell>
-            <TableCell class="hidden xl:table-cell text-center">
-              <ToneBadge v-if="r.changed" tone="success">{{ t('common.yes') }}</ToneBadge>
-              <span v-else class="text-muted-foreground text-xs">{{ t('common.no') }}</span>
-            </TableCell>
-            <TableCell class="text-xs tabular-nums" :title="fromNow(r.startedAt || r.createdAt)">
-              <div>{{ fmtTime(r.startedAt || r.createdAt, 'YYYY-MM-DD') }}</div>
-              <div class="text-muted-foreground">{{ fmtTime(r.startedAt || r.createdAt, 'HH:mm:ss') }}</div>
-            </TableCell>
-            <TableCell class="text-muted-foreground hidden xl:table-cell text-right text-xs tabular-nums">{{ fmtDuration(r.durationMs) }}</TableCell>
-            <TableCell class="text-muted-foreground hidden xl:table-cell max-w-56 min-w-40 text-xs whitespace-normal" :title="runMessage(r)">
-              <span class="line-clamp-2 break-words">{{ runMessage(r) || '-' }}</span>
-            </TableCell>
-            <TableCell class="pr-5">
-              <div class="flex justify-end gap-0.5">
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button variant="ghost" size="icon" class="size-8" @click="view(r)"><Eye /></Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{{ t('runs.list.viewDetails') }}</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button variant="ghost" size="icon" class="size-8" @click="router.push(`/runs/${r.id}`)"><SquareArrowOutUpRight /></Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{{ t('common.openInPage') }}</TooltipContent>
-                </Tooltip>
-                <Tooltip v-if="!isRunActive(r.status)">
-                  <TooltipTrigger as-child>
-                    <Button variant="ghost" size="icon" class="text-muted-foreground hover:text-destructive size-8" @click="remove(r)"><Trash2 /></Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{{ t('common.delete') }}</TooltipContent>
-                </Tooltip>
+              <div class="flex shrink-0 items-center gap-0.5" @click.stop>
+                <Button variant="ghost" size="icon" class="size-8" :aria-label="t('runs.list.viewDetails')" :title="t('runs.list.viewDetails')" @click="view(r)"><Eye /></Button>
+                <Button variant="ghost" size="icon" class="size-8" :aria-label="t('common.openInPage')" :title="t('common.openInPage')" @click="router.push(`/runs/${r.id}`)"><SquareArrowOutUpRight /></Button>
+                <Button v-if="!isRunActive(r.status)" variant="ghost" size="icon" class="text-muted-foreground hover:text-destructive size-8" :aria-label="t('common.delete')" :title="t('common.delete')" @click="remove(r)"><Trash2 /></Button>
               </div>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
+            </div>
+            <div class="min-w-0">
+              <router-link :to="`/tasks/${r.taskId}`" class="line-clamp-2 text-sm font-medium wrap-anywhere hover:underline" :title="r.taskName" @click.stop>{{ r.taskName }}</router-link>
+              <div class="text-muted-foreground mt-0.5 text-xs">
+                {{ runTriggerLabel[r.trigger] ?? r.trigger }}<span v-if="r.durationMs"> · {{ fmtDuration(r.durationMs) }}</span>
+              </div>
+            </div>
+            <div class="flex items-start justify-between gap-3 text-xs">
+              <div class="min-w-0 flex-1 font-mono text-code break-all">
+                <div v-if="r.bestIPv4" class="whitespace-nowrap">{{ r.bestIPv4 }}</div>
+                <div v-if="r.bestIPv6">{{ r.bestIPv6 }}</div>
+                <span v-if="!r.bestIPv4 && !r.bestIPv6" class="text-muted-foreground">-</span>
+              </div>
+              <div class="shrink-0 text-right tabular-nums whitespace-nowrap">
+                <div>{{ fmtLatency(r.bestLatency) }}</div>
+                <div class="text-muted-foreground">{{ fmtSpeed(r.bestSpeed) }}</div>
+              </div>
+            </div>
+            <p v-if="r.message" class="text-muted-foreground line-clamp-2 text-xs wrap-anywhere" :title="runMessage(r)">{{ runMessage(r) }}</p>
+          </div>
+        </div>
+
+        <!-- 桌面端表格 -->
+        <div class="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow class="bg-muted/30 hover:bg-muted/30">
+                <TableHead class="hidden w-14 pl-5 xl:table-cell">#</TableHead>
+                <TableHead class="pl-5 xl:pl-2">{{ t('common.status') }}</TableHead>
+                <TableHead>{{ t('runs.list.colTask') }}</TableHead>
+                <TableHead>{{ t('runs.list.colBestIp') }}</TableHead>
+                <TableHead class="text-right">{{ t('runs.list.colLatencySpeed') }}</TableHead>
+                <TableHead class="hidden text-center 2xl:table-cell">{{ t('runs.list.colChanged') }}</TableHead>
+                <TableHead>{{ t('runs.list.colStartedAt') }}</TableHead>
+                <TableHead class="hidden text-right 2xl:table-cell">{{ t('runs.duration') }}</TableHead>
+                <TableHead class="hidden xl:table-cell">{{ t('runs.message') }}</TableHead>
+                <TableHead class="w-px pr-5 text-right whitespace-nowrap">{{ t('common.actions') }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="r in items" :key="r.id" class="cursor-pointer" @click="view(r)">
+                <TableCell class="text-muted-foreground hidden pl-5 font-mono text-code xl:table-cell">{{ r.id }}</TableCell>
+                <TableCell class="pl-5 xl:pl-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge :status="r.status" />
+                    <ToneBadge v-if="r.dryRun" tone="info" :title="t('runs.dryRunTip')">{{ t('runs.dryRun') }}</ToneBadge>
+                  </div>
+                </TableCell>
+                <TableCell class="min-w-32 whitespace-normal wrap-anywhere">
+                  <router-link :to="`/tasks/${r.taskId}`" class="line-clamp-2 font-medium hover:underline" :title="r.taskName" @click.stop>{{ r.taskName }}</router-link>
+                  <div class="text-muted-foreground text-xs">
+                    <span class="font-mono xl:hidden">#{{ r.id }} · </span>{{ runTriggerLabel[r.trigger] ?? r.trigger }}
+                  </div>
+                  <!-- 窄屏隐藏「说明」列时显示在任务名下方 -->
+                  <div v-if="r.message" class="text-muted-foreground line-clamp-2 text-xs xl:hidden" :title="runMessage(r)">{{ runMessage(r) }}</div>
+                </TableCell>
+                <TableCell class="text-code min-w-24 font-mono whitespace-normal break-all">
+                  <div v-if="r.bestIPv4" class="whitespace-nowrap">{{ r.bestIPv4 }}</div>
+                  <div v-if="r.bestIPv6">{{ r.bestIPv6 }}</div>
+                  <span v-if="!r.bestIPv4 && !r.bestIPv6" class="text-muted-foreground">-</span>
+                </TableCell>
+                <TableCell class="text-right text-xs tabular-nums whitespace-nowrap">
+                  <div>{{ fmtLatency(r.bestLatency) }}</div>
+                  <div class="text-muted-foreground">{{ fmtSpeed(r.bestSpeed) }}</div>
+                </TableCell>
+                <TableCell class="hidden text-center 2xl:table-cell">
+                  <ToneBadge v-if="r.changed" tone="success">{{ t('common.yes') }}</ToneBadge>
+                  <span v-else class="text-muted-foreground text-xs">{{ t('common.no') }}</span>
+                </TableCell>
+                <TableCell class="text-xs tabular-nums whitespace-nowrap" :title="fromNow(r.startedAt || r.createdAt)">
+                  <div>{{ fmtTime(r.startedAt || r.createdAt, 'YYYY-MM-DD') }}</div>
+                  <div class="text-muted-foreground">{{ fmtTime(r.startedAt || r.createdAt, 'HH:mm:ss') }}<span v-if="r.durationMs" class="2xl:hidden"> · {{ fmtDuration(r.durationMs) }}</span></div>
+                </TableCell>
+                <TableCell class="text-muted-foreground hidden text-right text-xs tabular-nums whitespace-nowrap 2xl:table-cell">{{ fmtDuration(r.durationMs) }}</TableCell>
+                <TableCell class="text-muted-foreground hidden max-w-48 min-w-28 text-xs whitespace-normal xl:table-cell" :title="runMessage(r)">
+                  <span class="line-clamp-2 break-words">{{ runMessage(r) || '-' }}</span>
+                </TableCell>
+                <TableCell class="pr-5" @click.stop>
+                  <div class="flex justify-end gap-0.5">
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <Button variant="ghost" size="icon" class="size-8" :aria-label="t('runs.list.viewDetails')" @click="view(r)"><Eye /></Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{{ t('runs.list.viewDetails') }}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <Button variant="ghost" size="icon" class="size-8" :aria-label="t('common.openInPage')" @click="router.push(`/runs/${r.id}`)"><SquareArrowOutUpRight /></Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{{ t('common.openInPage') }}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip v-if="!isRunActive(r.status)">
+                      <TooltipTrigger as-child>
+                        <Button variant="ghost" size="icon" class="text-muted-foreground hover:text-destructive size-8" :aria-label="t('common.delete')" @click="remove(r)"><Trash2 /></Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{{ t('common.delete') }}</TooltipContent>
+                    </Tooltip>
+                  </div>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </template>
     </Card>
 
     <div v-if="total > 0" class="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -287,7 +332,7 @@ async function doPurge() {
           <DialogDescription>{{ t('runs.list.purgeDesc') }}</DialogDescription>
         </DialogHeader>
         <FormItem :label="t('runs.list.purgeDays')">
-          <NumInput v-model="purge.days" :min="1" :max="3650" class="max-w-40" />
+          <NumInput v-model="purge.days" :min="1" :max="3650" class="w-full sm:max-w-40" />
         </FormItem>
         <DialogFooter>
           <Button variant="outline" @click="purge.open = false">{{ t('common.cancel') }}</Button>

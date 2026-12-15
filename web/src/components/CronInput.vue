@@ -93,7 +93,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   <div class="grid grid-cols-1 gap-1.5">
     <div class="flex flex-wrap gap-2">
       <Select :model-value="mode" @update:model-value="onModeChange">
-        <SelectTrigger class="w-36">
+        <SelectTrigger class="w-full sm:w-44">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -105,7 +105,7 @@ onBeforeUnmount(() => clearTimeout(timer))
       <Input
         v-if="mode === CUSTOM"
         :model-value="custom"
-        class="min-w-48 flex-1 font-mono"
+        class="min-w-0 w-full flex-1 font-mono sm:min-w-48"
         :placeholder="t('cron.input.placeholder')"
         @update:model-value="onCustomInput"
       />

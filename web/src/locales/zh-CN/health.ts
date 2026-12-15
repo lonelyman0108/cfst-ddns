@@ -25,6 +25,7 @@ export default {
     latest: '最近检查',
     consecutive: '连续异常',
     cooldown: '冷却至',
+    cooldownEnds: '冷却中（{time}）',
     next: '下次检查',
     disabled: '健康检查未启用',
     noChecks: '还没有健康检查记录',
@@ -65,5 +66,7 @@ export default {
     reasonThresholdSpeed: '低于速度阈值',
     reasonLoss: '连接丢包或不可达',
     reasonVerifyFailed: '未通过协议验证',
+    showMore: '显示更多（还有 {n} 条）',
+    showingCount: '已显示 {shown} / {total} 条',
   },
 }

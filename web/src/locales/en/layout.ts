@@ -34,4 +34,5 @@ export default {
     systemTheme: 'Use system theme',
   },
   updateAvailable: 'Version {version} available',
+  toggleSidebar: 'Toggle sidebar',
 }

@@ -25,6 +25,7 @@ export default {
     latest: '最終チェック',
     consecutive: '連続異常',
     cooldown: 'クールダウン終了',
+    cooldownEnds: 'クールダウン（{time}）',
     next: '次回チェック',
     disabled: 'ヘルスチェックは無効です',
     noChecks: 'ヘルスチェック履歴はありません',
@@ -65,5 +66,7 @@ export default {
     reasonThresholdSpeed: '速度条件を下回る',
     reasonLoss: 'パケットロスまたは接続不可',
     reasonVerifyFailed: 'プロトコル検証に失敗しました',
+    showMore: 'さらに表示（残り {n} 件）',
+    showingCount: '{total} 件中 {shown} 件を表示',
   },
 }

@@ -226,6 +226,7 @@ var ja = map[string]string{
 	"不支持的操作系统: %s":                      "サポートされていない OS です: %s",
 	"访问 GitHub API 失败: %w":              "GitHub API へのアクセスに失敗しました: %w",
 	"GitHub API 返回 HTTP %d: %s":         "GitHub API が HTTP %d を返しました: %s",
+	"GitHub API 请求频率受限，请稍后重试":           "GitHub API のレート制限に達しました。しばらくしてから再試行してください",
 	"下载失败（国内网络建议在设置中配置 GitHub 镜像）: %w": "ダウンロードに失敗しました（GitHub に接続しにくい場合は設定で GitHub ミラーを設定してください）: %w",
 	"下载失败: HTTP %d %s":           "ダウンロードに失敗しました: HTTP %d %s",
 	"压缩包中未找到 cfst 可执行文件":         "アーカイブに cfst の実行ファイルが見つかりません",

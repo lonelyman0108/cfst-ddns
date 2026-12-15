@@ -226,6 +226,7 @@ var zhTW = map[string]string{
 	"不支持的操作系统: %s":                      "不支援的作業系統: %s",
 	"访问 GitHub API 失败: %w":              "存取 GitHub API 失敗: %w",
 	"GitHub API 返回 HTTP %d: %s":         "GitHub API 回傳 HTTP %d: %s",
+	"GitHub API 请求频率受限，请稍后重试":           "GitHub API 請求頻率受限，請稍後重試",
 	"下载失败（国内网络建议在设置中配置 GitHub 镜像）: %w": "下載失敗（網路受限時建議在設定中設定 GitHub 鏡像）: %w",
 	"下载失败: HTTP %d %s":           "下載失敗: HTTP %d %s",
 	"压缩包中未找到 cfst 可执行文件":         "壓縮檔中未找到 cfst 可執行檔",

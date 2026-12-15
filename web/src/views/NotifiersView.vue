@@ -265,7 +265,7 @@ async function remove(n: Notifier) {
         <CardHeader>
           <div class="flex min-w-0 items-center gap-3">
             <BrandIcon kind="notifier" :type="n.type" :name="meta.notifierName(n.type)" :class="n.enabled ? 'size-9' : 'size-9 opacity-50'" />
-            <div class="grid min-w-0 gap-0.5">
+            <div class="grid min-w-0 grid-cols-1 gap-0.5">
               <CardTitle class="truncate" :title="n.name">{{ n.name }}</CardTitle>
               <CardDescription class="truncate text-xs">
                 {{ [n.name === meta.notifierName(n.type) ? '' : meta.notifierName(n.type), n.enabled ? '' : t('common.disabled')].filter(Boolean).join(' · ') || t('common.enabled') }}
@@ -281,7 +281,7 @@ async function remove(n: Notifier) {
             />
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
-                <Button variant="ghost" size="icon" class="-mr-2 size-8"><EllipsisVertical /></Button>
+                <Button variant="ghost" size="icon" class="-mr-2 size-8" :aria-label="t('common.actions')"><EllipsisVertical /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="w-36">
                 <DropdownMenuItem @select="openEdit(n)"><Pencil />{{ t('common.edit') }}</DropdownMenuItem>
@@ -305,9 +305,9 @@ async function remove(n: Notifier) {
           <span v-else class="text-muted-foreground text-xs">{{ t('notifiers.never') }}</span>
           <ToneBadge v-if="n.deduplicateFailures" tone="info">{{ t('notifiers.deduplicateShort') }}</ToneBadge>
         </CardContent>
-        <CardFooter class="flex items-center justify-between border-t [.border-t]:pt-3">
-          <span class="text-muted-foreground text-xs">{{ t('common.updatedAt', { time: fromNow(n.updatedAt) }) }}</span>
-          <div class="flex gap-1">
+        <CardFooter class="flex flex-wrap items-center justify-between gap-2 border-t [.border-t]:pt-3">
+          <span class="text-muted-foreground min-w-0 truncate text-xs" :title="t('common.updatedAt', { time: fromNow(n.updatedAt) })">{{ t('common.updatedAt', { time: fromNow(n.updatedAt) }) }}</span>
+          <div class="flex shrink-0 gap-1">
             <Button variant="outline" size="sm" :disabled="testing[n.id]" @click="testSaved(n)">
               <Loader2 v-if="testing[n.id]" class="animate-spin" /><Send v-else />{{ t('common.test') }}
             </Button>
@@ -318,19 +318,22 @@ async function remove(n: Notifier) {
     </div>
 
     <Dialog v-model:open="dlg.open">
-      <DialogContent class="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-2xl">
-        <DialogHeader class="border-b px-5 py-3.5">
+      <DialogContent
+        class="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl"
+        @open-auto-focus="dlg.step === 2 && $event.preventDefault()"
+      >
+        <DialogHeader class="border-b px-4 py-3.5 sm:px-5">
           <DialogTitle>{{ editing ? t('notifiers.editTitle') : dlg.step === 1 ? t('notifiers.pickTitle') : t('notifiers.createTitle') }}</DialogTitle>
           <DialogDescription>{{ dlg.step === 1 ? t('notifiers.pickDescription') : t('notifiers.formDescription') }}</DialogDescription>
         </DialogHeader>
 
-        <div class="flex-1 overflow-y-auto px-5 py-4">
+        <div class="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
           <TypePicker v-if="dlg.step === 1" kind="notifier" :types="meta.notifiers" @pick="pickType" />
-          <div v-else class="grid grid-cols-1 gap-3">
-            <div v-if="typeMeta" class="bg-muted/40 flex items-start gap-3 rounded-lg border p-3">
-              <BrandIcon kind="notifier" :type="typeMeta.type" :name="typeMeta.name" class="size-9" />
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 text-sm font-medium">
+          <form v-else id="notifier-form" class="grid grid-cols-1 gap-3" @submit.prevent="save">
+            <div v-if="typeMeta" class="bg-muted/40 flex flex-wrap items-start gap-3 rounded-lg border p-3">
+              <BrandIcon kind="notifier" :type="typeMeta.type" :name="typeMeta.name" class="size-9 shrink-0" />
+              <div class="min-w-40 flex-1">
+                <div class="flex flex-wrap items-center gap-2 text-sm font-medium">
                   {{ typeMeta.name }}
                   <button v-if="!editing" type="button" class="text-primary flex items-center gap-0.5 text-xs font-normal hover:underline" @click="dlg.step = 1">
                     <ArrowLeft class="size-3" />{{ t('notifiers.change') }}
@@ -338,13 +341,13 @@ async function remove(n: Notifier) {
                 </div>
                 <p v-if="typeMeta.description" class="text-muted-foreground mt-1 text-xs leading-relaxed">{{ typeMeta.description }}</p>
               </div>
-              <Button v-if="typeMeta.docsUrl" variant="outline" size="sm" as-child>
+              <Button v-if="typeMeta.docsUrl" variant="outline" size="sm" class="shrink-0" as-child>
                 <a :href="typeMeta.docsUrl" target="_blank" rel="noopener"><ExternalLink />{{ t('notifiers.docs') }}</a>
               </Button>
             </div>
             <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-[1fr_auto]">
               <FormItem :label="t('common.name')" required for="nt-name" :error="dlg.nameError">
-                <Input id="nt-name" v-model="dlg.form.name" maxlength="64" />
+                <Input id="nt-name" v-model="dlg.form.name" maxlength="64" autocomplete="off" />
               </FormItem>
               <FormItem :label="t('common.enable')">
                 <div class="flex h-9 items-center"><Switch v-model="dlg.form.enabled" /></div>
@@ -367,18 +370,18 @@ async function remove(n: Notifier) {
               <CircleCheck v-if="dlg.result.ok" class="text-success!" />
               <CircleX v-else class="text-destructive!" />
               <AlertTitle :class="dlg.result.ok ? 'text-success' : 'text-destructive'">{{ dlg.result.ok ? t('notifiers.testSent') : t('notifiers.sendFailed') }}</AlertTitle>
-              <AlertDescription v-if="dlg.result.message">{{ dlg.result.message }}</AlertDescription>
+              <AlertDescription v-if="dlg.result.message" class="break-words">{{ dlg.result.message }}</AlertDescription>
             </Alert>
-          </div>
+          </form>
         </div>
 
-        <DialogFooter v-if="dlg.step === 2" class="border-t px-5 py-3 sm:justify-between">
-          <Button variant="outline" :disabled="dlg.testing || !typeMeta" @click="test">
+        <DialogFooter v-if="dlg.step === 2" class="flex-col border-t px-4 py-3 sm:flex-row sm:justify-between sm:px-5">
+          <Button type="button" variant="outline" :disabled="dlg.testing || !typeMeta" @click="test">
             <Loader2 v-if="dlg.testing" class="animate-spin" /><Send v-else />{{ t('notifiers.sendTest') }}
           </Button>
-          <div class="flex gap-2">
-            <Button variant="ghost" @click="dlg.open = false">{{ t('common.cancel') }}</Button>
-            <Button :disabled="dlg.saving || !typeMeta" @click="save"><Loader2 v-if="dlg.saving" class="animate-spin" />{{ t('common.save') }}</Button>
+          <div class="grid grid-cols-2 gap-2 sm:flex">
+            <Button type="button" variant="ghost" @click="dlg.open = false">{{ t('common.cancel') }}</Button>
+            <Button type="submit" form="notifier-form" :disabled="dlg.saving || !typeMeta"><Loader2 v-if="dlg.saving" class="animate-spin" />{{ t('common.save') }}</Button>
           </div>
         </DialogFooter>
       </DialogContent>

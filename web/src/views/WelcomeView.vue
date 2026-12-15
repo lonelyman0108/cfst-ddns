@@ -123,7 +123,7 @@ function finish() {
         <StepTask v-else-if="step.key === 'task'" @changed="onChanged" />
         <StepRun v-else @changed="refresh" />
       </CardContent>
-      <CardFooter class="flex items-center justify-between gap-2 border-t">
+      <CardFooter class="flex flex-wrap items-center justify-between gap-2 border-t">
         <Button v-if="current > 0" variant="ghost" @click="go(current - 1)"><ArrowLeft />{{ t('common.prev') }}</Button>
         <span v-else />
         <div class="flex gap-2">

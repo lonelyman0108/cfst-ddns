@@ -101,21 +101,21 @@ watch(
 
 <template>
   <div class="bg-term text-term-foreground overflow-hidden rounded-lg border border-zinc-800 shadow-sm">
-    <div class="flex items-center gap-2 border-b border-white/10 px-3 py-2 text-xs">
-      <div class="flex gap-1.5">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-white/10 px-3 py-2 text-xs">
+      <div class="hidden shrink-0 gap-1.5 sm:flex">
         <span class="size-2.5 rounded-full bg-red-400/70" />
         <span class="size-2.5 rounded-full bg-amber-300/70" />
         <span class="size-2.5 rounded-full bg-emerald-400/70" />
       </div>
-      <span class="ml-1 truncate text-zinc-400">{{ title }}</span>
-      <span v-if="live" class="flex items-center gap-1.5 text-emerald-400">
+      <span class="min-w-0 flex-1 truncate text-zinc-400 sm:ml-1" :title="title">{{ title }}</span>
+      <span v-if="live" class="flex shrink-0 items-center gap-1.5 text-emerald-400">
         <span class="relative flex size-1.5">
           <span class="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" />
           <span class="relative inline-flex size-1.5 rounded-full bg-emerald-400" />
         </span>
         {{ t('runs.log.live') }}
       </span>
-      <div class="ml-auto flex items-center gap-3">
+      <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
         <label class="flex cursor-pointer items-center gap-1.5 text-zinc-400 select-none">
           <Switch :model-value="follow" class="scale-90 data-[state=unchecked]:bg-zinc-700" @update:model-value="setFollow" />
           {{ t('runs.log.autoScroll') }}
@@ -154,7 +154,7 @@ watch(
     </div>
     <div
       v-if="progress"
-      class="flex items-center gap-2 border-t border-white/10 bg-white/[0.03] px-4 py-1.5 font-mono text-log text-amber-300"
+      class="flex flex-wrap items-center gap-2 border-t border-white/10 bg-white/[0.03] px-3 py-1.5 font-mono text-log text-amber-300 sm:flex-nowrap sm:px-4"
     >
       <span class="size-1.5 shrink-0 animate-pulse rounded-full bg-amber-300" />
       <template v-if="bar">
@@ -163,7 +163,7 @@ watch(
           <span class="block h-full rounded-full bg-amber-300 transition-[width] duration-300" :style="{ width: `${bar.pct}%` }" />
         </span>
         <span class="shrink-0 tabular-nums">{{ Math.floor(bar.pct) }}%</span>
-        <span v-if="bar.tail" class="shrink-0 text-amber-300/80">{{ bar.tail }}</span>
+        <span v-if="bar.tail" class="min-w-0 truncate text-amber-300/80">{{ bar.tail }}</span>
       </template>
       <span v-else class="min-w-0 truncate">{{ progress }}</span>
     </div>

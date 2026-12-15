@@ -185,7 +185,7 @@
     font-variant-numeric: tabular-nums;
   }
   code {
-    @apply bg-muted text-code rounded px-1 py-0.5 font-mono;
+    @apply bg-muted text-code rounded px-1 py-0.5 font-mono wrap-anywhere;
   }
 }
 
@@ -219,4 +219,14 @@
   100% {
     left: 100%;
   }
+}
+
+/* 防止超长上游报错把顶部 Toast 撑成遮挡弹窗的巨幅卡片 */
+[data-sonner-toast] [data-title],
+[data-sonner-toast] [data-description] {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }

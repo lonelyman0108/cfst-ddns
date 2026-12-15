@@ -137,16 +137,16 @@ function configLines(kind: 'provider' | 'notifier', type: string, c: Record<stri
         <CardDescription>{{ t('legacy.doneDescription') }}</CardDescription>
       </CardHeader>
       <CardContent class="grid grid-cols-1 gap-4">
-        <div class="grid grid-cols-3 gap-3">
-          <div class="rounded-lg border p-3">
+        <div class="grid grid-cols-3 gap-2 sm:gap-3">
+          <div class="min-w-0 rounded-lg border p-3">
             <div class="text-muted-foreground text-xs">{{ t('legacy.accounts') }}</div>
             <div class="stat-number mt-1">{{ result.created.accounts }}</div>
           </div>
-          <div class="rounded-lg border p-3">
+          <div class="min-w-0 rounded-lg border p-3">
             <div class="text-muted-foreground text-xs">{{ t('legacy.notifiers') }}</div>
             <div class="stat-number mt-1">{{ result.created.notifiers }}</div>
           </div>
-          <div class="rounded-lg border p-3">
+          <div class="min-w-0 rounded-lg border p-3">
             <div class="text-muted-foreground text-xs">{{ t('legacy.tasks') }}</div>
             <div class="stat-number mt-1">{{ result.created.tasks }}</div>
           </div>
@@ -187,7 +187,7 @@ function configLines(kind: 'provider' | 'notifier', type: string, c: Record<stri
         <h2 class="flex items-center gap-2 text-sm font-medium"><UserRoundKey class="text-muted-foreground size-4" />{{ t('legacy.accounts') }} · {{ preview.accounts.length }}</h2>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Card v-for="(a, i) in preview.accounts" :key="i" class="gap-2 py-4">
-            <CardHeader class="grid-cols-[auto_1fr] gap-x-3">
+            <CardHeader class="grid-cols-[auto_minmax(0,1fr)] gap-x-3">
               <BrandIcon kind="provider" :type="a.provider" class="row-span-2 size-9" />
               <CardTitle class="truncate" :title="a.name">{{ a.name }}</CardTitle>
               <CardDescription><ToneBadge tone="primary">{{ meta.providerName(a.provider) }}</ToneBadge></CardDescription>
@@ -208,7 +208,7 @@ function configLines(kind: 'provider' | 'notifier', type: string, c: Record<stri
         <h2 class="flex items-center gap-2 text-sm font-medium"><Bell class="text-muted-foreground size-4" />{{ t('legacy.notifiers') }} · {{ preview.notifiers.length }}</h2>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Card v-for="(n, i) in preview.notifiers" :key="i" class="gap-2 py-4">
-            <CardHeader class="grid-cols-[auto_1fr] gap-x-3">
+            <CardHeader class="grid-cols-[auto_minmax(0,1fr)] gap-x-3">
               <BrandIcon kind="notifier" :type="n.type" class="row-span-2 size-9" />
               <CardTitle class="truncate" :title="n.name">{{ n.name }}</CardTitle>
               <CardDescription class="flex flex-wrap gap-1.5">
@@ -244,7 +244,7 @@ function configLines(kind: 'provider' | 'notifier', type: string, c: Record<stri
         </Card>
       </section>
 
-      <p v-if="preview.settings?.githubMirror" class="text-muted-foreground text-sm">
+      <p v-if="preview.settings?.githubMirror" class="text-muted-foreground text-sm break-all">
         {{ t('legacy.mirror') }}<span class="text-foreground font-mono">{{ preview.settings.githubMirror }}</span>
       </p>
 

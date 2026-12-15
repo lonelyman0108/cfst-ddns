@@ -161,68 +161,45 @@ async function remove(task: Task) {
         <Button size="sm" @click="router.push('/tasks/new')"><Plus />{{ $t('tasks.newTask') }}</Button>
         <Button size="sm" variant="outline" @click="router.push({ path: '/welcome', query: { step: 'task' } })">{{ $t('tasks.list.fromTemplate') }}</Button>
       </EmptyState>
-      <Table v-else>
-        <TableHeader>
-          <TableRow class="bg-muted/30 hover:bg-muted/30">
-            <TableHead class="pl-5">{{ $t('common.name') }}</TableHead>
-            <TableHead class="w-16">{{ $t('common.enable') }}</TableHead>
-            <TableHead>{{ $t('tasks.schedule') }}</TableHead>
-            <TableHead>{{ $t('tasks.ipType') }}</TableHead>
-            <TableHead class="hidden xl:table-cell text-center">{{ $t('tasks.list.colTargets') }}</TableHead>
-            <TableHead>{{ $t('tasks.list.colNextRun') }}</TableHead>
-            <TableHead>{{ $t('tasks.list.colLastRun') }}</TableHead>
-            <TableHead class="w-28 pr-5 text-right">{{ $t('common.actions') }}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow v-for="t in tasks" :key="t.id">
-            <TableCell class="min-w-40 whitespace-normal wrap-anywhere pl-5">
-              <div class="flex items-center gap-2">
-                <router-link :to="`/tasks/${t.id}`" class="line-clamp-2 font-medium hover:underline" :title="t.name">{{ t.name }}</router-link>
-                <StatusBadge v-if="t.running" status="running" />
+      <template v-else>
+        <!-- 移动端卡片列表：确保开关与运行/更多操作始终完整可见 -->
+        <div class="divide-y md:hidden">
+          <div v-for="t in tasks" :key="`m-${t.id}`" class="grid grid-cols-1 gap-2.5 p-4">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <router-link :to="`/tasks/${t.id}`" class="font-medium wrap-anywhere hover:underline" :title="t.name">{{ t.name }}</router-link>
+                  <StatusBadge v-if="t.running" status="running" />
+                </div>
+                <div class="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  <ToneBadge>{{ ipTypeLabel[t.ipType] ?? t.ipType }}</ToneBadge>
+                  <span>
+                    {{ t.cron ? describeCron(t.cron) : $t('cron.presets.manual')
+                    }}<template v-if="t.nextRunAt && t.enabled"> · <span :title="fmtTime(t.nextRunAt)">{{ fromNow(t.nextRunAt) }}</span></template>
+                  </span>
+                </div>
               </div>
-              <div v-if="t.healthCheck?.enabled" class="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                <ToneBadge :tone="healthTone(t)">{{ healthLabel(t) }}</ToneBadge>
-                <span v-if="t.healthStatus?.consecutiveFailures" class="text-muted-foreground tabular-nums">{{ t.healthStatus.consecutiveFailures }}×</span>
-                <span v-if="cooldownActive(t)" class="text-muted-foreground truncate" :title="fmtTime(t.healthStatus?.cooldownUntil)">{{ $t('health.history.cooldown') }} {{ fromNow(t.healthStatus?.cooldownUntil) }}</span>
-              </div>
-            </TableCell>
-            <TableCell>
-              <Switch :model-value="t.enabled" :disabled="toggling[t.id]" @update:model-value="toggle(t, $event)" />
-            </TableCell>
-            <TableCell>
-              <span v-if="!t.cron" class="text-muted-foreground">{{ $t('cron.presets.manual') }}</span>
-              <Tooltip v-else>
-                <TooltipTrigger as-child><span class="cursor-default">{{ describeCron(t.cron) }}</span></TooltipTrigger>
-                <TooltipContent class="font-mono">{{ t.cron }}</TooltipContent>
-              </Tooltip>
-            </TableCell>
-            <TableCell><ToneBadge>{{ ipTypeLabel[t.ipType] ?? t.ipType }}</ToneBadge></TableCell>
-            <TableCell class="hidden xl:table-cell text-center tabular-nums">{{ t.targets?.length ?? 0 }}</TableCell>
-            <TableCell class="text-muted-foreground text-xs">
-              <span v-if="t.nextRunAt && t.enabled" :title="fmtTime(t.nextRunAt)">{{ fromNow(t.nextRunAt) }}</span>
-              <span v-else>-</span>
-            </TableCell>
-            <TableCell>
-              <button v-if="t.lastRun" type="button" class="flex items-center gap-2" @click="openRun(t.lastRun.id)">
-                <StatusBadge :status="t.lastRun.status" />
-                <span class="text-muted-foreground text-xs">{{ fromNow(t.lastRun.finishedAt || t.lastRun.startedAt || t.lastRun.createdAt) }}</span>
-              </button>
-              <span v-else class="text-muted-foreground text-xs">{{ $t('tasks.list.neverRun') }}</span>
-            </TableCell>
-            <TableCell class="pr-5">
-              <div class="flex items-center justify-end gap-1">
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button variant="ghost" size="icon" class="text-primary size-8" :disabled="running[t.id]" @click="runNow(t)">
-                      <Play />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{{ $t('tasks.list.runNow') }}</TooltipContent>
-                </Tooltip>
+              <div class="flex shrink-0 items-center gap-1">
+                <Switch
+                  :model-value="t.enabled"
+                  :disabled="toggling[t.id]"
+                  :aria-label="t.enabled ? $t('common.disable') : $t('common.enable')"
+                  @update:model-value="toggle(t, $event)"
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="text-primary size-8"
+                  :aria-label="$t('tasks.list.runNow')"
+                  :title="$t('tasks.list.runNow')"
+                  :disabled="running[t.id]"
+                  @click="runNow(t)"
+                >
+                  <Play />
+                </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger as-child>
-                    <Button variant="ghost" size="icon" class="size-8"><EllipsisVertical /></Button>
+                    <Button variant="ghost" size="icon" class="size-8" :aria-label="$t('common.actions')"><EllipsisVertical /></Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" class="w-44">
                     <DropdownMenuItem :disabled="running[t.id]" @select="runNow(t, true)"><FlaskConical />{{ $t('runs.dryRun') }}</DropdownMenuItem>
@@ -234,10 +211,120 @@ async function remove(task: Task) {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
+            </div>
+            <div v-if="t.healthCheck?.enabled" class="flex flex-wrap items-center gap-1.5 text-xs">
+              <ToneBadge :tone="healthTone(t)">{{ healthLabel(t) }}</ToneBadge>
+              <span v-if="t.healthStatus?.consecutiveFailures" class="text-muted-foreground tabular-nums">{{ t.healthStatus.consecutiveFailures }}×</span>
+              <span v-if="cooldownActive(t)" class="text-muted-foreground" :title="fmtTime(t.healthStatus?.cooldownUntil)">
+                {{ $t('health.history.cooldownEnds', { time: fromNow(t.healthStatus?.cooldownUntil) }) }}
+              </span>
+            </div>
+            <div class="flex items-center justify-between gap-2 border-t pt-2 text-xs">
+              <span class="text-muted-foreground">{{ $t('tasks.list.colLastRun') }}</span>
+              <button v-if="t.lastRun" type="button" class="flex items-center gap-2 text-right" @click="openRun(t.lastRun.id)">
+                <StatusBadge :status="t.lastRun.status" />
+                <span class="text-muted-foreground">{{ fromNow(t.lastRun.finishedAt || t.lastRun.startedAt || t.lastRun.createdAt) }}</span>
+              </button>
+              <span v-else class="text-muted-foreground">{{ $t('tasks.list.neverRun') }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 桌面端表格 -->
+        <div class="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow class="bg-muted/30 hover:bg-muted/30">
+                <TableHead class="pl-5">{{ $t('common.name') }}</TableHead>
+                <TableHead class="w-16">{{ $t('common.enable') }}</TableHead>
+                <TableHead class="hidden lg:table-cell">{{ $t('tasks.schedule') }}</TableHead>
+                <TableHead>{{ $t('tasks.ipType') }}</TableHead>
+                <TableHead class="hidden text-center xl:table-cell">{{ $t('tasks.list.colTargets') }}</TableHead>
+                <TableHead class="hidden xl:table-cell">{{ $t('tasks.list.colNextRun') }}</TableHead>
+                <TableHead>{{ $t('tasks.list.colLastRun') }}</TableHead>
+                <TableHead class="w-28 pr-5 text-right">{{ $t('common.actions') }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="t in tasks" :key="t.id">
+                <TableCell class="min-w-36 whitespace-normal wrap-anywhere pl-5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <router-link :to="`/tasks/${t.id}`" class="line-clamp-2 font-medium hover:underline" :title="t.name">{{ t.name }}</router-link>
+                    <StatusBadge v-if="t.running" status="running" />
+                  </div>
+                  <div class="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs lg:hidden">
+                    <span>{{ t.cron ? describeCron(t.cron) : $t('cron.presets.manual') }}</span>
+                    <span v-if="t.nextRunAt && t.enabled" :title="fmtTime(t.nextRunAt)">· {{ fromNow(t.nextRunAt) }}</span>
+                  </div>
+                  <div v-if="t.healthCheck?.enabled" class="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                    <ToneBadge :tone="healthTone(t)">{{ healthLabel(t) }}</ToneBadge>
+                    <span v-if="t.healthStatus?.consecutiveFailures" class="text-muted-foreground tabular-nums">{{ t.healthStatus.consecutiveFailures }}×</span>
+                    <span v-if="cooldownActive(t)" class="text-muted-foreground truncate" :title="fmtTime(t.healthStatus?.cooldownUntil)">
+                      {{ $t('health.history.cooldownEnds', { time: fromNow(t.healthStatus?.cooldownUntil) }) }}
+                    </span>
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Switch
+                    :model-value="t.enabled"
+                    :disabled="toggling[t.id]"
+                    :aria-label="t.enabled ? $t('common.disable') : $t('common.enable')"
+                    @update:model-value="toggle(t, $event)"
+                  />
+                </TableCell>
+                <TableCell class="hidden lg:table-cell">
+                  <span v-if="!t.cron" class="text-muted-foreground">{{ $t('cron.presets.manual') }}</span>
+                  <Tooltip v-else>
+                    <TooltipTrigger as-child><span class="cursor-default">{{ describeCron(t.cron) }}</span></TooltipTrigger>
+                    <TooltipContent class="font-mono">{{ t.cron }}</TooltipContent>
+                  </Tooltip>
+                  <div v-if="t.nextRunAt && t.enabled" class="text-muted-foreground mt-0.5 text-xs xl:hidden" :title="fmtTime(t.nextRunAt)">
+                    {{ fromNow(t.nextRunAt) }}
+                  </div>
+                </TableCell>
+                <TableCell><ToneBadge>{{ ipTypeLabel[t.ipType] ?? t.ipType }}</ToneBadge></TableCell>
+                <TableCell class="hidden text-center tabular-nums xl:table-cell">{{ t.targets?.length ?? 0 }}</TableCell>
+                <TableCell class="text-muted-foreground hidden text-xs xl:table-cell">
+                  <span v-if="t.nextRunAt && t.enabled" :title="fmtTime(t.nextRunAt)">{{ fromNow(t.nextRunAt) }}</span>
+                  <span v-else>-</span>
+                </TableCell>
+                <TableCell>
+                  <button v-if="t.lastRun" type="button" class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-left" @click="openRun(t.lastRun.id)">
+                    <StatusBadge :status="t.lastRun.status" />
+                    <span class="text-muted-foreground text-xs">{{ fromNow(t.lastRun.finishedAt || t.lastRun.startedAt || t.lastRun.createdAt) }}</span>
+                  </button>
+                  <span v-else class="text-muted-foreground text-xs">{{ $t('tasks.list.neverRun') }}</span>
+                </TableCell>
+                <TableCell class="pr-5">
+                  <div class="flex items-center justify-end gap-1">
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <Button variant="ghost" size="icon" class="text-primary size-8" :aria-label="$t('tasks.list.runNow')" :disabled="running[t.id]" @click="runNow(t)">
+                          <Play />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{{ $t('tasks.list.runNow') }}</TooltipContent>
+                    </Tooltip>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger as-child>
+                        <Button variant="ghost" size="icon" class="size-8" :aria-label="$t('common.actions')"><EllipsisVertical /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" class="w-44">
+                        <DropdownMenuItem :disabled="running[t.id]" @select="runNow(t, true)"><FlaskConical />{{ $t('runs.dryRun') }}</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem @select="router.push(`/tasks/${t.id}`)"><Pencil />{{ $t('common.edit') }}</DropdownMenuItem>
+                        <DropdownMenuItem @select="clone(t)"><Copy />{{ $t('tasks.list.clone') }}</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" @select="remove(t)"><Trash2 />{{ $t('common.delete') }}</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </template>
     </Card>
 
     <RunSheet v-model="sheetOpen" :run-id="sheetRunId" @done="load(true)" />

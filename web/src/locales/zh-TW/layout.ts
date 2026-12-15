@@ -34,4 +34,5 @@ export default {
     systemTheme: '跟隨系統主題',
   },
   updateAvailable: '新版本 {version} 可用',
+  toggleSidebar: '切換側欄',
 }

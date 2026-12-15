@@ -56,6 +56,7 @@ async function submit() {
         <DialogDescription>{{ t('components.changePassword.description') }}</DialogDescription>
       </DialogHeader>
       <form class="grid grid-cols-1 gap-4" @submit.prevent="submit">
+        <input type="text" autocomplete="username" :value="auth.username" class="hidden" readonly tabindex="-1" />
         <FormItem :label="t('components.changePassword.old')" for="pw-old" :error="errors.oldPassword">
           <Input id="pw-old" v-model="form.oldPassword" type="password" autocomplete="current-password" />
         </FormItem>
