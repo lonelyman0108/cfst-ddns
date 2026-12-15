@@ -572,6 +572,7 @@ export interface DashboardStats {
   enabledTaskCount: number
   accountCount: number
   notifierCount: number
+  enabledNotifierCount?: number
   runs24h: number
   success24h: number
   failed24h: number
@@ -636,6 +637,9 @@ export type IPFileKind = 'v4' | 'v6'
 export interface IPFile {
   content: string
   lines: number
+  usingDefault: boolean
+  defaultLines: number
+  defaultContent: string
 }
 
 // ---------- 设置 ----------

@@ -7,7 +7,7 @@ export default {
     ipUnchanged: "IP unchanged",
     partialFailed: "{failed} of {total} records failed to update",
     allFailed: "All DNS record updates failed",
-    noIP: "No usable IP found, DNS records left unchanged",
+    noIP: "No usable IP found; DNS records were left unchanged",
     healthNoQualifiedIP: "No new IP met the health check thresholds; DNS records were left unchanged",
     verifyFailed: "No candidate IP passed protocol verification; DNS records were left unchanged",
     noTargets: "The task has no target records",

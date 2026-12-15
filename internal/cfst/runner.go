@@ -481,7 +481,7 @@ func SplitArgs(s string) ([]string, error) {
 // 避免凑不满 -dn 导致长时间扫描超时后丢失全部结果。
 func (m *Manager) Run(ctx context.Context, opt RunOptions, out Output) ([]store.SpeedResult, error) {
 	if m.isInstalling() {
-		return nil, errors.New("cfst 正在安装，请稍后")
+		return nil, errors.New("cfst 正在安装，请稍候")
 	}
 	if !m.Installed() {
 		return nil, errors.New("cfst 未安装，请先在「cfst 管理」中安装")
@@ -512,7 +512,6 @@ func (m *Manager) Run(ctx context.Context, opt RunOptions, out Output) ([]store.
 }
 
 func (m *Manager) prepareIPFile(opt RunOptions) (string, func(), error) {
-	ipFile := m.IPFile(opt.IPType)
 	if opt.Config.IPSource == "custom" {
 		ranges := opt.Config.IPv4Ranges
 		if opt.IPType == "v6" {
@@ -522,14 +521,15 @@ func (m *Manager) prepareIPFile(opt RunOptions) (string, func(), error) {
 		if ranges == "" {
 			return "", nil, fmt.Errorf("自定义 IP 段（%s）为空", opt.IPType)
 		}
-		ipFile = filepath.Join(opt.WorkDir, fmt.Sprintf("%s-%s-ip.txt", opt.Tag, opt.IPType))
+		ipFile := filepath.Join(opt.WorkDir, fmt.Sprintf("%s-%s-ip.txt", opt.Tag, opt.IPType))
 		if err := os.WriteFile(ipFile, []byte(ranges+"\n"), 0o644); err != nil {
 			return "", nil, err
 		}
 		return ipFile, func() { _ = os.Remove(ipFile) }, nil
 	}
-	if _, err := os.Stat(ipFile); err != nil {
-		return "", nil, fmt.Errorf("IP 段文件不存在: %s", ipFile)
+	ipFile, err := m.resolveDefaultIPFile(opt.IPType)
+	if err != nil {
+		return "", nil, err
 	}
 	return ipFile, nil, nil
 }

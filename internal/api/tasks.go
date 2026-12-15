@@ -282,7 +282,7 @@ func normalizeHealthConfig(cfg *store.HealthCheckConfig, verifyEnabled bool) err
 		return i18n.New("健康检查阈值必须为有限的非负数")
 	}
 	if cfg.Enabled && cfg.MaxLatency == 0 && cfg.MinSpeed == 0 && !verifyEnabled {
-		return i18n.New("健康检查至少需要一个延迟或速度阈值")
+		return i18n.New("未启用协议验证时，健康检查至少需要一个延迟或速度阈值")
 	}
 	if cfg.ConsecutiveFailures < 1 || cfg.ConsecutiveFailures > 20 {
 		return i18n.New("健康检查连续异常次数需在 1-20 之间")

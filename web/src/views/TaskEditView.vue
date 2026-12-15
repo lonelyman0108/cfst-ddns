@@ -8,11 +8,13 @@ import {
   Bell,
   ChevronRight,
   CircleX,
+  ClipboardList,
   Gauge,
   Globe,
   HeartPulse,
   Loader2,
   Plus,
+  Power,
   Save,
   Search,
   Settings2,
@@ -464,8 +466,13 @@ async function save() {
           <p class="text-muted-foreground mt-0.5">{{ $t('tasks.edit.subtitle') }}</p>
         </div>
       </div>
-      <label v-if="!loading && !loadFailed" class="flex shrink-0 cursor-pointer items-center gap-2 self-start pl-10 text-sm font-medium sm:self-auto sm:pl-0">
-        <Switch v-model="form.enabled" />{{ form.enabled ? $t('common.enabled') : $t('common.disabled') }}
+      <label
+        v-if="!loading && !loadFailed"
+        class="bg-card ml-10 flex h-9 shrink-0 cursor-pointer items-center gap-2.5 self-start rounded-lg border px-3 text-sm font-medium select-none sm:ml-0 sm:self-auto"
+      >
+        <Power :class="['size-3.5', form.enabled ? 'text-success' : 'text-muted-foreground']" />
+        <span>{{ form.enabled ? $t('common.enabled') : $t('common.disabled') }}</span>
+        <Switch v-model="form.enabled" />
       </label>
     </div>
 
@@ -505,97 +512,89 @@ async function save() {
 
         <!-- 健康检查 -->
         <Card>
-          <CardHeader>
+          <CardHeader :class="form.healthCheck.enabled ? 'border-b' : ''">
             <CardTitle class="flex items-center gap-2"><HeartPulse class="text-muted-foreground size-4" />{{ $t('health.config.title') }}</CardTitle>
             <CardDescription>{{ $t('health.config.description') }}</CardDescription>
+            <CardAction class="self-center">
+              <Switch v-model="form.healthCheck.enabled" :aria-label="$t('health.config.enabled')" />
+            </CardAction>
           </CardHeader>
-          <CardContent class="grid grid-cols-1 gap-4">
-            <div class="divide-y rounded-md border">
-              <SettingRow :label="$t('health.config.enabled')" :description="$t('health.config.enabledDesc')">
-                <Switch v-model="form.healthCheck.enabled" />
-              </SettingRow>
+          <CardContent v-if="form.healthCheck.enabled" class="grid grid-cols-1 gap-4">
+            <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+              <FormItem :label="$t('health.config.interval')" :help="$t('health.config.intervalHelp')">
+                <NumInput v-model="form.healthCheck.intervalMinutes" :min="1" :max="1440" :suffix="$t('health.config.minutesUnit')" />
+              </FormItem>
+              <FormItem :label="$t('health.config.maxLatency')" :help="$t('health.config.maxLatencyHelp')">
+                <NumInput v-model="form.healthCheck.maxLatency" :min="0" :max="999999" :step="1" :decimals="2" suffix="ms" />
+              </FormItem>
+              <FormItem :label="$t('health.config.minSpeed')" :help="$t('health.config.minSpeedHelp')">
+                <NumInput v-model="form.healthCheck.minSpeed" :min="0" :max="999999" :step="0.5" :decimals="2" suffix="MB/s" />
+              </FormItem>
+              <FormItem :label="$t('health.config.failures')" :help="$t('health.config.failuresHelp')">
+                <NumInput v-model="form.healthCheck.consecutiveFailures" :min="1" :max="20" />
+              </FormItem>
+              <FormItem :label="$t('health.config.cooldown')" :help="$t('health.config.cooldownHelp')">
+                <NumInput v-model="form.healthCheck.cooldownMinutes" :min="0" :max="10080" :suffix="$t('health.config.minutesUnit')" />
+              </FormItem>
             </div>
-            <template v-if="form.healthCheck.enabled">
-              <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-                <FormItem :label="$t('health.config.interval')" :help="$t('health.config.intervalHelp')">
-                  <NumInput v-model="form.healthCheck.intervalMinutes" :min="1" :max="1440" :suffix="$t('health.config.minutesUnit')" />
-                </FormItem>
-                <FormItem :label="$t('health.config.maxLatency')" :help="$t('health.config.maxLatencyHelp')">
-                  <NumInput v-model="form.healthCheck.maxLatency" :min="0" :max="999999" :step="1" :decimals="2" suffix="ms" />
-                </FormItem>
-                <FormItem :label="$t('health.config.minSpeed')" :help="$t('health.config.minSpeedHelp')">
-                  <NumInput v-model="form.healthCheck.minSpeed" :min="0" :max="999999" :step="0.5" :decimals="2" suffix="MB/s" />
-                </FormItem>
-                <FormItem :label="$t('health.config.failures')" :help="$t('health.config.failuresHelp')">
-                  <NumInput v-model="form.healthCheck.consecutiveFailures" :min="1" :max="20" />
-                </FormItem>
-                <FormItem :label="$t('health.config.cooldown')" :help="$t('health.config.cooldownHelp')">
-                  <NumInput v-model="form.healthCheck.cooldownMinutes" :min="0" :max="10080" :suffix="$t('health.config.minutesUnit')" />
-                </FormItem>
-              </div>
-              <p class="text-muted-foreground flex items-start gap-1.5 text-xs">
-                <TriangleAlert class="mt-0.5 size-3.5 shrink-0" />{{ $t('health.config.proxyNotice') }}
-              </p>
-            </template>
+            <p class="text-muted-foreground flex items-start gap-1.5 text-xs">
+              <TriangleAlert class="mt-0.5 size-3.5 shrink-0" />{{ $t('health.config.proxyNotice') }}
+            </p>
           </CardContent>
         </Card>
 
         <!-- 协议验证 -->
         <Card>
-          <CardHeader>
+          <CardHeader :class="form.verify.enabled ? 'border-b' : ''">
             <CardTitle class="flex items-center gap-2"><ShieldCheck class="text-muted-foreground size-4" />{{ $t('verify.config.title') }}</CardTitle>
             <CardDescription>{{ $t('verify.config.description') }}</CardDescription>
+            <CardAction class="self-center">
+              <Switch v-model="form.verify.enabled" :aria-label="$t('verify.config.enabled')" />
+            </CardAction>
           </CardHeader>
-          <CardContent class="grid grid-cols-1 gap-4">
-            <div class="divide-y rounded-md border">
-              <SettingRow :label="$t('verify.config.enabled')" :description="$t('verify.config.enabledDesc')">
-                <Switch v-model="form.verify.enabled" />
+          <CardContent v-if="form.verify.enabled" class="grid grid-cols-1 gap-4">
+            <FormItem :label="$t('verify.config.mode')" :help="$t('verify.config.modeHelp')">
+              <Tabs v-model="form.verify.mode">
+                <TabsList class="h-8">
+                  <TabsTrigger value="websocket" class="text-xs">WebSocket</TabsTrigger>
+                  <TabsTrigger value="tls" class="text-xs">TLS</TabsTrigger>
+                  <TabsTrigger value="http" class="text-xs">HTTP(S)</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </FormItem>
+            <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+              <FormItem :label="$t('verify.config.host')" required :help="$t('verify.config.hostHelp')">
+                <Input v-model="form.verify.host" placeholder="cdn.example.com" />
+              </FormItem>
+              <FormItem :label="$t('verify.config.port')" :help="$t('verify.config.portHelp')">
+                <NumInput v-model="form.verify.port" :min="0" :max="65535" />
+              </FormItem>
+              <template v-if="form.verify.mode !== 'tls'">
+                <FormItem :label="$t('verify.config.path')" :help="$t('verify.config.pathHelp')">
+                  <Input v-model="form.verify.path" placeholder="/ws" />
+                </FormItem>
+                <FormItem :label="$t('verify.config.expectStatus')" :help="$t('verify.config.expectStatusHelp')">
+                  <Input v-model="form.verify.expectStatus" :placeholder="form.verify.mode === 'websocket' ? '101' : '200'" />
+                </FormItem>
+              </template>
+              <FormItem :label="$t('verify.config.timeout')" :help="$t('verify.config.timeoutHelp')">
+                <NumInput v-model="form.verify.timeoutSeconds" :min="1" :max="30" :suffix="$t('tasks.edit.secondsUnit')" />
+              </FormItem>
+              <FormItem :label="$t('verify.config.maxCandidates')" :help="$t('verify.config.maxCandidatesHelp')">
+                <NumInput v-model="form.verify.maxCandidates" :min="1" :max="50" :suffix="$t('tasks.edit.ipUnit')" />
+              </FormItem>
+              <FormItem :label="$t('verify.config.concurrency')" :help="$t('verify.config.concurrencyHelp')">
+                <NumInput v-model="form.verify.concurrency" :min="1" :max="10" />
+              </FormItem>
+            </div>
+            <div class="divide-y rounded-lg border">
+              <SettingRow :label="$t('verify.config.insecure')" :description="$t('verify.config.insecureDesc')">
+                <Switch v-model="form.verify.insecure" />
               </SettingRow>
             </div>
-            <template v-if="form.verify.enabled">
-              <FormItem :label="$t('verify.config.mode')" :help="$t('verify.config.modeHelp')">
-                <Tabs v-model="form.verify.mode">
-                  <TabsList class="h-8">
-                    <TabsTrigger value="websocket" class="text-xs">WebSocket</TabsTrigger>
-                    <TabsTrigger value="tls" class="text-xs">TLS</TabsTrigger>
-                    <TabsTrigger value="http" class="text-xs">HTTP(S)</TabsTrigger>
-                  </TabsList>
-                </Tabs>
-              </FormItem>
-              <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-                <FormItem :label="$t('verify.config.host')" required :help="$t('verify.config.hostHelp')">
-                  <Input v-model="form.verify.host" placeholder="cdn.example.com" />
-                </FormItem>
-                <FormItem :label="$t('verify.config.port')" :help="$t('verify.config.portHelp')">
-                  <NumInput v-model="form.verify.port" :min="0" :max="65535" />
-                </FormItem>
-                <template v-if="form.verify.mode !== 'tls'">
-                  <FormItem :label="$t('verify.config.path')" :help="$t('verify.config.pathHelp')">
-                    <Input v-model="form.verify.path" placeholder="/ws" />
-                  </FormItem>
-                  <FormItem :label="$t('verify.config.expectStatus')" :help="$t('verify.config.expectStatusHelp')">
-                    <Input v-model="form.verify.expectStatus" :placeholder="form.verify.mode === 'websocket' ? '101' : '200'" />
-                  </FormItem>
-                </template>
-                <FormItem :label="$t('verify.config.timeout')" :help="$t('verify.config.timeoutHelp')">
-                  <NumInput v-model="form.verify.timeoutSeconds" :min="1" :max="30" :suffix="$t('tasks.edit.secondsUnit')" />
-                </FormItem>
-                <FormItem :label="$t('verify.config.maxCandidates')" :help="$t('verify.config.maxCandidatesHelp')">
-                  <NumInput v-model="form.verify.maxCandidates" :min="1" :max="50" :suffix="$t('tasks.edit.ipUnit')" />
-                </FormItem>
-                <FormItem :label="$t('verify.config.concurrency')" :help="$t('verify.config.concurrencyHelp')">
-                  <NumInput v-model="form.verify.concurrency" :min="1" :max="10" />
-                </FormItem>
-              </div>
-              <div class="divide-y rounded-md border">
-                <SettingRow :label="$t('verify.config.insecure')" :description="$t('verify.config.insecureDesc')">
-                  <Switch v-model="form.verify.insecure" />
-                </SettingRow>
-              </div>
-              <p class="text-muted-foreground text-xs">
-                {{ $t('verify.config.healthLinkNotice') }}
-              </p>
-            </template>
+            <p class="text-muted-foreground text-xs">
+              {{ $t('verify.config.healthLinkNotice') }}
+            </p>
           </CardContent>
         </Card>
 
@@ -609,7 +608,7 @@ async function save() {
             <!-- 测速网络 -->
             <section class="grid grid-cols-1 gap-2">
               <h4 class="text-muted-foreground text-xs font-medium">{{ $t('tasks.edit.networkSection') }}</h4>
-              <div class="divide-y rounded-md border">
+              <div class="divide-y rounded-lg border">
                 <SettingRow
                   :label="$t('tasks.edit.networkMode')"
                   :description="form.speedTest.networkMode === 'proxy' ? $t('tasks.edit.networkProxyDesc') : $t('tasks.edit.networkDirectDesc')"
@@ -642,7 +641,7 @@ async function save() {
             <!-- 下载测速 -->
             <section class="grid grid-cols-1 gap-2">
               <h4 class="text-muted-foreground text-xs font-medium">{{ $t('tasks.edit.downloadTest') }}</h4>
-              <div class="divide-y rounded-md border">
+              <div class="divide-y rounded-lg border">
                 <SettingRow :label="$t('tasks.edit.disableDownload')" flag="-dd" :description="$t('tasks.edit.disableDownloadDesc')">
                   <Switch v-model="form.speedTest.disableDownload" />
                 </SettingRow>
@@ -671,7 +670,7 @@ async function save() {
               <FormItem :label="$t('tasks.edit.url')" flag="-url" :help="$t('tasks.edit.urlHelp')">
                 <Input v-model="form.speedTest.url" :placeholder="$t('tasks.edit.urlPlaceholder')" class="font-mono" />
               </FormItem>
-              <div class="divide-y rounded-md border">
+              <div class="divide-y rounded-lg border">
                 <SettingRow
                   :label="$t('tasks.edit.httping')"
                   flag="-httping"
@@ -692,7 +691,7 @@ async function save() {
             <!-- IP 来源 -->
             <section class="grid grid-cols-1 gap-2">
               <h4 class="text-muted-foreground text-xs font-medium">{{ $t('tasks.edit.ipSource') }}</h4>
-              <div class="divide-y rounded-md border">
+              <div class="divide-y rounded-lg border">
                 <SettingRow :label="$t('tasks.edit.allIP')" flag="-allip" :description="$t('tasks.edit.allIPDesc')">
                   <Switch v-model="form.speedTest.allIP" />
                 </SettingRow>
@@ -799,10 +798,12 @@ async function save() {
                     <NumInput v-model="t.ttl" :min="1" :max="86400" :title="isCloudflare(t.accountId) ? $t('tasks.edit.ttlAutoTitle') : 'TTL'" />
                   </div>
                   <div class="col-span-1 min-w-0 sm:col-span-2 2xl:col-span-1">
-                    <span class="text-muted-foreground mb-1 block text-xs 2xl:hidden">{{ $t('tasks.edit.colLineProxy') }}</span>
-                    <Input v-if="t.accountId && !isCloudflare(t.accountId)" v-model="t.line" :placeholder="$t('tasks.edit.defaultLine')" />
+                    <template v-if="t.accountId && !isCloudflare(t.accountId)">
+                      <span class="text-muted-foreground mb-1 block text-xs 2xl:hidden">{{ $t('tasks.edit.colLine') }}</span>
+                      <Input v-model="t.line" :placeholder="$t('tasks.edit.defaultLine')" />
+                    </template>
                     <label v-else class="flex h-9 cursor-pointer items-center gap-2 text-sm">
-                      <Switch v-model="t.proxied" />{{ $t('tasks.edit.proxied') }}
+                      <Switch v-model="t.proxied" /><span>{{ $t('tasks.edit.proxied') }}</span>
                     </label>
                   </div>
                   <Button
@@ -849,7 +850,7 @@ async function save() {
             <FormItem :label="$t('tasks.edit.recordCount')" :help="$t('tasks.edit.recordCountHelp')">
               <NumInput v-model="form.update.recordCount" :min="1" :max="10" :suffix="$t('tasks.edit.recordUnit')" class="max-w-40" />
             </FormItem>
-            <div class="divide-y rounded-md border">
+            <div class="divide-y rounded-lg border">
               <SettingRow :label="$t('tasks.edit.skipUnchanged')" :description="$t('tasks.edit.skipUnchangedDesc')">
                 <Switch v-model="form.update.skipUnchanged" />
               </SettingRow>
@@ -867,7 +868,7 @@ async function save() {
           </CardHeader>
           <CardContent class="grid grid-cols-1 gap-4">
             <p v-if="!notifiers.length" class="text-muted-foreground text-xs">{{ $t('tasks.edit.noNotifiers') }}</p>
-            <div v-else class="divide-y rounded-md border">
+            <div v-else class="divide-y rounded-lg border">
               <label v-for="nt in notifiers" :key="nt.id" class="hover:bg-accent/40 flex cursor-pointer items-center gap-3 px-3 py-2.5">
                 <Checkbox :model-value="form.notifierIds.includes(nt.id)" @update:model-value="toggleNotifier(nt.id, !!$event)" />
                 <BrandIcon kind="notifier" :type="nt.type" :name="meta.notifierName(nt.type)" class="size-6 shrink-0" />
@@ -920,7 +921,7 @@ async function save() {
       <aside class="hidden xl:sticky xl:top-18 xl:block">
         <Card>
           <CardHeader>
-            <CardTitle>{{ $t('tasks.edit.summary') }}</CardTitle>
+            <CardTitle class="flex items-center gap-2"><ClipboardList class="text-muted-foreground size-4" />{{ $t('tasks.edit.summary') }}</CardTitle>
           </CardHeader>
           <CardContent class="grid grid-cols-1 gap-3 text-sm">
             <div>
@@ -973,7 +974,7 @@ async function save() {
           <DialogTitle>{{ $t('tasks.edit.existingRecords') }}</DialogTitle>
           <DialogDescription class="font-mono break-all">{{ rec.title }}</DialogDescription>
         </DialogHeader>
-        <div class="max-h-[60dvh] overflow-y-auto rounded-md border">
+        <div class="max-h-[60dvh] overflow-y-auto rounded-lg border">
           <div v-if="rec.loading" class="grid grid-cols-1 gap-2 p-4"><Skeleton v-for="i in 3" :key="i" class="h-8" /></div>
           <EmptyState v-else-if="rec.error" :icon="CircleX" compact :title="$t('tasks.edit.queryFailed')" />
           <EmptyState v-else-if="!rec.records.length" :icon="Globe" compact :title="$t('tasks.edit.noRecords')" :description="$t('tasks.edit.noRecordsDesc')" />

@@ -50,4 +50,6 @@ export default {
   updatedAt: "Updated {time}",
   help: "Help",
   search: "Search",
+  clear: "Clear",
+  resetFilter: "Reset filters",
 }

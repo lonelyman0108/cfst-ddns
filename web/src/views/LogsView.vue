@@ -4,13 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { RefreshCw, Search, Table2, Terminal } from '@lucide/vue'
 import { systemApi } from '@/api'
 import type { LogLine } from '@/api/types'
-import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import LogPanel from '@/components/LogPanel.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ToneBadge from '@/components/ToneBadge.vue'
@@ -35,7 +34,7 @@ async function load(silent = false) {
   } catch {
     /* 已提示 */
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 
@@ -73,6 +72,7 @@ function levelTone(l: string): Tone {
 watch(auto, (v) => {
   clearInterval(timer)
   if (v) {
+    load(true)
     timer = setInterval(() => {
       if (document.visibilityState === 'visible') load(true)
     }, 3000)
@@ -100,7 +100,40 @@ function setLimit(v: unknown) {
           <TabsTrigger value="table" class="text-xs"><Table2 class="size-3.5" />{{ t('logs.table') }}</TabsTrigger>
         </TabsList>
       </Tabs>
-      <Button variant="outline" size="sm" :disabled="loading" @click="load()"><RefreshCw :class="loading ? 'animate-spin' : ''" />{{ t('common.refresh') }}</Button>
+      <div class="bg-card inline-flex h-8 items-center overflow-hidden rounded-md border text-xs">
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="hover:bg-accent/60 flex h-full items-center gap-1.5 px-2.5 font-medium transition-colors"
+              :aria-pressed="auto"
+              @click="auto = !auto"
+            >
+              <span class="relative flex size-2">
+                <span v-if="auto" class="bg-success absolute inline-flex h-full w-full animate-ping rounded-full opacity-75" />
+                <span :class="['relative inline-flex size-2 rounded-full', auto ? 'bg-success' : 'bg-muted-foreground/40']" />
+              </span>
+              <span :class="auto ? 'text-foreground' : 'text-muted-foreground'">{{ auto ? t('logs.liveOn') : t('logs.liveOff') }}</span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{{ auto ? t('logs.liveOnTip') : t('logs.liveOffTip') }}</TooltipContent>
+        </Tooltip>
+        <div class="bg-border h-4 w-px" />
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="text-muted-foreground hover:text-foreground hover:bg-accent/60 flex h-full w-8 items-center justify-center transition-colors disabled:opacity-50"
+              :aria-label="t('common.refresh')"
+              :disabled="loading"
+              @click="load()"
+            >
+              <RefreshCw :class="['size-3.5', loading && 'animate-spin']" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{{ t('common.refresh') }}</TooltipContent>
+        </Tooltip>
+      </div>
     </PageHeader>
 
     <div class="flex flex-wrap items-center gap-2">
@@ -124,9 +157,6 @@ function setLimit(v: unknown) {
         <Search class="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
         <Input v-model="keyword" :placeholder="t('logs.keyword')" class="w-full pl-8 sm:w-56" />
       </div>
-      <label class="flex cursor-pointer items-center gap-2 text-sm">
-        <Switch v-model="auto" />{{ t('logs.autoRefresh') }}
-      </label>
       <span class="text-muted-foreground ml-auto text-xs tabular-nums">{{ t('logs.count', { shown: filtered.length, total: lines.length }) }}</span>
     </div>
 

@@ -399,24 +399,6 @@ const (
 	defaultIPv6 = "2400:cb00::/32\n2606:4700::/32\n2803:f800::/32\n2405:b500::/32\n2405:8100::/32\n2a06:98c0::/29\n2c0f:f248::/32\n"
 )
 
-// ensureIPFiles 在缺少 IP 段文件时写入内置默认值。
-func (m *Manager) ensureIPFiles() error {
-	for kind, content := range map[string]string{"v4": defaultIPv4, "v6": defaultIPv6} {
-		if _, err := os.Stat(m.IPFile(kind)); err == nil {
-			continue
-		}
-		if err := writeAtomic(m.IPFile(kind), []byte(content), 0o644); err != nil {
-			return err
-		}
-		if _, err := os.Stat(m.defaultIPFile(kind)); err != nil {
-			if err := writeAtomic(m.defaultIPFile(kind), []byte(content), 0o644); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 // ---------- 自动识别 ----------
 
 var binNames = []string{"cfst", "CloudflareST"}
@@ -597,8 +579,17 @@ func (m *Manager) Adopt(ctx context.Context, path, version string) (ImportResult
 		return ImportResult{}, err
 	}
 	files := map[string][]byte{"bin": bin}
-	// 预置目录与数据目录中的同级 IP 段文件一并导入
-	if f.source != "path" {
+	// 预置目录与外部数据目录中的同级 IP 段文件一并导入；
+	// 若候选位于安装目录 m.Dir 内，跳过同级 ip.txt / ipv6.txt，避免把用户自定义内容污染写入默认 IP 段。
+	candDir := filepath.Clean(filepath.Dir(f.path))
+	targetDir := m.Dir
+	if abs, err := filepath.Abs(targetDir); err == nil {
+		targetDir = abs
+	}
+	if realTarget, err := filepath.EvalSymlinks(targetDir); err == nil {
+		targetDir = realTarget
+	}
+	if f.source != "path" && candDir != filepath.Clean(targetDir) {
 		for _, n := range []string{"ip.txt", "ipv6.txt"} {
 			if b, err := os.ReadFile(filepath.Join(filepath.Dir(f.path), n)); err == nil {
 				files[n] = b

@@ -136,7 +136,7 @@ interface SpeedTestConfig {
   downloadBudgetMinutes: number // 设速度下限时每种 IP 类型的下载测速时间预算（分钟），默认 30，范围 1-90（传 0 或省略自动归一化为 30；双栈在 2 小时总上限下按剩余时间均分收窄；触达预算后保留已找到的达标 IP）
   disableDownload: boolean // -dd
   allIP: boolean         // -allip
-  ipSource: 'default' | 'custom'   // default 使用 cfst 目录下 ip.txt/ipv6.txt
+  ipSource: 'default' | 'custom'   // default 优先使用用户自定义 ip.txt/ipv6.txt，未自定义时自动回退至 cfst 自带 IP 段（*.default.txt）
   ipv4Ranges: string     // custom 时的 IPv4 段，换行或逗号分隔
   ipv6Ranges: string
   extraArgs: string      // 附加原始参数
@@ -282,7 +282,7 @@ SSE 事件：
 
 ```ts
 {
-  stats: { taskCount, enabledTaskCount, accountCount, notifierCount, runs24h, success24h, failed24h }  // 24h 统计不含试运行
+  stats: { taskCount, enabledTaskCount, accountCount, notifierCount, enabledNotifierCount, runs24h, success24h, failed24h }  // 24h 统计不含试运行
   cfst: { installed: boolean; version: string }
   active: RunSummary[]
   lastRuns: RunSummary[]                // 最近 10 次
@@ -299,9 +299,9 @@ SSE 事件：
 | GET | /api/cfst | — | `{installed, version, path, os, arch, asset, installing}`（服务首次启动时会自动安装，期间 `installing=true`） |
 | GET | /api/cfst/releases | — | `{tag, name, publishedAt, assetAvailable}[]` |
 | POST | /api/cfst/install | `{version: 'latest' \| 'v2.3.5'}` | `{version}`（同步，最长约 3 分钟）；正在安装或有任务排队 / 运行时 409 |
-| GET | /api/cfst/ipfile/:kind | kind=v4\|v6 | `{content, lines}` |
-| PUT | /api/cfst/ipfile/:kind | `{content}` | `{ok}` |
-| POST | /api/cfst/ipfile/:kind/reset | — | `{content, lines}` |
+| GET | /api/cfst/ipfile/:kind | kind=v4\|v6 | `{content, lines, usingDefault, defaultLines, defaultContent}`（`content` 为用户自定义内容，默认为空字符串，`usingDefault=true` 时执行回退至 cfst 自带 IP 段） |
+| PUT | /api/cfst/ipfile/:kind | `{content}`（允许留空以清除自定义并恢复使用 cfst 自带 IP 段） | `{ok, content, lines, usingDefault, defaultLines, defaultContent}` |
+| POST | /api/cfst/ipfile/:kind/reset | — | `{content, lines, usingDefault, defaultLines, defaultContent}`（清空自定义文件并恢复使用 cfst 自带 IP 段） |
 | POST | /api/cfst/upload | `multipart/form-data`：`file`（zip / tar.gz / 裸可执行文件，≤ 64MB），可选 `version` | `CfstImportResult`；平台不匹配、无法执行或格式错误 400（如「文件为 linux/amd64，本机为 darwin/arm64」）；超过 64MB 413；正在安装或有任务排队 / 运行时 409 |
 | GET | /api/cfst/scan | — | `CfstCandidate[]`（不含已登记的安装本身及内容相同的文件；逐个试运行，约数秒） |
 | POST | /api/cfst/adopt | `{path, version?}`（path 须为 scan 返回的路径） | `CfstImportResult`（复制到数据目录并写 VERSION）；错误码同 upload |
@@ -323,7 +323,7 @@ interface MirrorProbe { mirror: string; label: string; ok: boolean; latencyMs: n
 
 - 平台识别：解析 ELF / Mach-O / PE 文件头；ARM 不区分 GOARM 版本。除同名架构外，amd64 主机允许 386、arm64 主机允许 arm 与 amd64（Rosetta），能否运行以试运行结果为准。
 - 版本识别顺序：请求中的 `version`（可省略 `v` 前缀）→ 文件名 / 压缩包名中的 `vX.Y.Z` → 在临时目录执行 `<bin> -v`（5 秒超时）取第一个 `vX.Y.Z` → `unknown`。
-- 导入裸二进制时若安装目录还没有 `ip.txt` / `ipv6.txt`，写入内置的 Cloudflare 官方 IP 段。
+- 导入压缩包时将其中的 `ip.txt` / `ipv6.txt` 写入 `ip.default.txt` / `ipv6.default.txt`；导入裸二进制时写入内置的 Cloudflare 官方 IP 段至 `*.default.txt`。用户自定义文件 `ip.txt` / `ipv6.txt` 默认保持为空，未自定义时执行测速自动使用 `*.default.txt` 并随 cfst 升级同步更新。
 - 镜像测速：并发请求一个固定版本的发布文件（`Range: bytes=0-1023`），单个 8 秒超时；返回非 200/206、HTML 页面或非 gzip 内容均视为失败。预设使用 `{url}` 写法（`https://ghfast.top/{url}` 等），可直接写入 `settings.githubMirror`。
 
 ## 设置 / 备份 / Webhook

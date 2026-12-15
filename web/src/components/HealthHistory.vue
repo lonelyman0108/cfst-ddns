@@ -6,7 +6,7 @@ import { tasksApi } from '@/api'
 import type { HealthCheckHistory, HealthCheckStatus, HealthResult, HealthStatus } from '@/api/types'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import CopyText from '@/components/CopyText.vue'
@@ -35,6 +35,7 @@ const visibleCount = ref(INITIAL_VISIBLE)
 
 const latest = computed(() => items.value[0])
 const effectiveState = computed(() => state.value ?? props.initialState)
+const currentStatus = computed(() => effectiveState.value?.lastStatus || effectiveState.value?.status || latest.value?.status || null)
 const visibleItems = computed(() => items.value.slice(0, visibleCount.value))
 const remainingCount = computed(() => Math.max(0, items.value.length - visibleCount.value))
 const canCollapse = computed(() => items.value.length > INITIAL_VISIBLE && visibleCount.value > INITIAL_VISIBLE)
@@ -159,11 +160,16 @@ defineExpose({ reload: load })
 
 <template>
   <Card class="gap-0 overflow-hidden py-0">
-    <CardHeader class="border-b py-4 [.border-b]:pb-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0 flex-1">
-          <CardTitle class="flex items-center gap-2"><Gauge class="text-muted-foreground size-4 shrink-0" />{{ t('health.history.title') }}</CardTitle>
-          <CardDescription class="mt-1">{{ t('health.history.summary') }}</CardDescription>
+    <CardHeader class="border-b py-3.5 [.border-b]:pb-3.5">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <CardTitle class="flex items-center gap-2">
+            <Gauge class="text-muted-foreground size-4 shrink-0" />{{ t('health.history.title') }}
+          </CardTitle>
+          <ToneBadge v-if="currentStatus" :tone="statusTone(currentStatus)">
+            {{ statusLabel(currentStatus) }}
+          </ToneBadge>
+          <ToneBadge v-if="loaded && items.length" tone="neutral" class="tabular-nums">{{ items.length }}</ToneBadge>
         </div>
         <Button type="button" variant="ghost" size="icon" class="size-8 shrink-0" :aria-label="t('health.history.refresh')" :disabled="loading" @click="load">
           <RefreshCw :class="loading ? 'animate-spin' : ''" />

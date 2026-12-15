@@ -88,7 +88,7 @@ func (b *Box) Decrypt(s string) ([]byte, error) {
 	}
 	plain, err := b.aead.Open(nil, raw[:ns], raw[ns:], nil)
 	if err != nil {
-		return nil, errors.New("解密失败：加密密钥与数据不匹配（是否更换了 secret.key / CFST_DDNS_SECRET？）")
+		return nil, errors.New("解密失败：加密密钥与数据不匹配，请确认 secret.key 或 CFST_DDNS_SECRET 未发生变化")
 	}
 	return plain, nil
 }

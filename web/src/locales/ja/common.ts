@@ -50,4 +50,6 @@ export default {
   updatedAt: "{time}に更新",
   help: "ヘルプ",
   search: "検索",
+  clear: "クリア",
+  resetFilter: "フィルターをリセット",
 }

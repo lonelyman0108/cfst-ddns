@@ -1,7 +1,7 @@
 // 仪表盘
 export default {
-  description: 'Overview of speed-test tasks, DNS records and runs',
-  autoRefresh: 'Auto-refresh every 10 s · {time}',
+  description: 'Overview of task status, DNS records and speed trends',
+  autoRefreshTip: 'Auto-refreshes every 10s · Click the refresh button to sync now',
   cfstMissing: {
     title: 'CloudflareSpeedTest (cfst) is not installed',
     text: 'Tasks cannot run speed tests until cfst is installed.',
@@ -16,7 +16,7 @@ export default {
     accounts: 'DNS accounts',
     managedRecords: 'Managed records: {n}',
     notifiers: 'Notification channels',
-    notifierHint: 'Push on success / failure / IP change',
+    enabledNotifiers: '{n} enabled',
     cfstVersion: 'cfst version',
     installed: 'Installed',
     notInstalled: 'Not installed',
@@ -29,9 +29,9 @@ export default {
   },
   records: {
     title: 'Current records',
-    description: 'The latest value written to each target record',
-    emptyTitle: 'No records yet',
-    emptyDesc: 'After a task runs successfully, the IP each domain resolves to will appear here',
+    description: 'Current active value for each target record',
+    emptyTitle: 'No records',
+    emptyDesc: 'Resolved IPs for each domain will appear here after a successful run',
     domain: 'Domain',
     type: 'Type',
     value: 'Value',
@@ -40,18 +40,17 @@ export default {
   },
   upcoming: {
     title: 'Upcoming',
-    description: 'Next runs scheduled by cron',
-    emptyTitle: 'Nothing scheduled',
-    emptyDesc: 'Shown once a task has a schedule',
+    emptyTitle: 'No scheduled tasks',
+    emptyDesc: 'Configure a schedule on a task to see upcoming runs here',
     manageTasks: 'Manage tasks',
   },
   trend: {
     title: 'Latency & speed trend',
-    description: 'Best values from the last 50 successful runs',
+    description: 'Best metrics from the last 50 successful runs',
     latency: 'Latency',
     speed: 'Speed',
-    emptyTitle: 'No data yet',
-    emptyDesc: 'The trend is drawn here once tasks run successfully',
+    emptyTitle: 'No data',
+    emptyDesc: 'Trend charts will appear here after successful runs',
   },
   recent: {
     title: 'Recent runs',
@@ -64,6 +63,6 @@ export default {
     time: 'Time',
   },
   quickStart: 'Quick start',
-  goRun: 'Run a task',
+  goRun: 'Go to tasks',
   newTask: 'New task',
 }

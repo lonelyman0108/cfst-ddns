@@ -50,4 +50,6 @@ export default {
   updatedAt: "更新于 {time}",
   help: "帮助",
   search: "搜索",
+  clear: "清空",
+  resetFilter: "重置筛选",
 }

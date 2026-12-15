@@ -122,7 +122,7 @@ const option = computed(() => {
       textStyle: { color: p.muted, fontSize: 12 },
       pageTextStyle: { color: p.muted },
     },
-    grid: { left: 4, right: 8, top: 28, bottom: 32, containLabel: true },
+    grid: { left: 4, right: 8, top: 24, bottom: 28, containLabel: true },
     xAxis: {
       type: 'time',
       axisLine: { lineStyle: { color: p.border } },
@@ -145,7 +145,7 @@ const option = computed(() => {
 
 <template>
   <!-- vue-echarts 注入的非分层样式会覆盖 Tailwind 工具类，高度由外层容器决定 -->
-  <div class="h-60 w-full sm:h-72">
+  <div class="h-52 w-full sm:h-60">
     <v-chart :option="option" autoresize :update-options="{ notMerge: true }" />
   </div>
 </template>

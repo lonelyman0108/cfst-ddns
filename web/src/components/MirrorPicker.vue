@@ -98,7 +98,7 @@ defineExpose({ test })
 
     <div v-if="loading" class="grid grid-cols-1 gap-2"><Skeleton v-for="i in 4" :key="i" class="h-12" /></div>
     <div v-else-if="!rows.length" class="text-muted-foreground py-6 text-center text-sm">{{ t('components.mirror.empty') }}</div>
-    <div v-else class="divide-y rounded-md border">
+    <div v-else class="divide-y rounded-lg border">
       <div v-for="r in rows" :key="r.mirror" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:flex-nowrap">
         <div class="min-w-0 basis-full sm:basis-auto sm:flex-1">
           <div class="flex flex-wrap items-center gap-1.5 text-sm font-medium">

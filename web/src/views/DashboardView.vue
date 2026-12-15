@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Bell,
   CalendarClock,
+  Clock,
   CloudDownload,
   Globe,
   History,
@@ -20,10 +21,11 @@ import { dashboardApi } from '@/api'
 import type { Dashboard, RunSummary } from '@/api/types'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import CopyText from '@/components/CopyText.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -50,7 +52,7 @@ async function load(silent = false) {
   } catch {
     /* 已提示 */
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 
@@ -64,6 +66,7 @@ const successRate = computed(() => {
   if (!s || !s.runs24h) return null
   return Math.round((s.success24h / s.runs24h) * 100)
 })
+const enabledNotifierCount = computed(() => stats.value?.enabledNotifierCount ?? stats.value?.notifierCount ?? 0)
 
 function openRun(r: RunSummary) {
   router.push(`/runs/${r.id}`)
@@ -75,12 +78,39 @@ function onMetric(v: unknown) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-3">
     <PageHeader :title="t('nav.dashboard')" :description="t('dashboard.description')">
-      <span v-if="lastUpdated" class="text-muted-foreground hidden text-xs sm:inline">{{ t('dashboard.autoRefresh', { time: fmtTime(lastUpdated, 'HH:mm:ss') }) }}</span>
-      <Button variant="outline" size="sm" :disabled="loading" @click="load()">
-        <RefreshCw :class="loading ? 'animate-spin' : ''" />{{ t('common.refresh') }}
-      </Button>
+      <div class="bg-card inline-flex h-8 items-center overflow-hidden rounded-md border text-xs">
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <span tabindex="0" class="flex h-full cursor-default items-center gap-1.5 px-2.5 select-none focus:outline-none">
+              <span class="relative flex size-2">
+                <span class="bg-success absolute inline-flex size-full animate-ping rounded-full opacity-75" />
+                <span class="bg-success relative inline-flex size-2 rounded-full" />
+              </span>
+              <span class="text-muted-foreground font-mono tabular-nums">
+                {{ lastUpdated ? fmtTime(lastUpdated, 'HH:mm:ss') : '--:--:--' }}
+              </span>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{{ t('dashboard.autoRefreshTip') }}</TooltipContent>
+        </Tooltip>
+        <div class="bg-border h-4 w-px" />
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="text-muted-foreground hover:text-foreground hover:bg-accent/60 flex h-full w-8 items-center justify-center transition-colors disabled:opacity-50"
+              :aria-label="t('common.refresh')"
+              :disabled="loading"
+              @click="load()"
+            >
+              <RefreshCw :class="['size-3.5', loading && 'animate-spin']" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{{ t('common.refresh') }}</TooltipContent>
+        </Tooltip>
+      </div>
     </PageHeader>
 
     <OnboardingChecklist />
@@ -94,82 +124,103 @@ function onMetric(v: unknown) {
       </AlertDescription>
     </Alert>
 
-    <!-- 统计卡片 -->
-    <div v-if="!data" class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
-      <Skeleton v-for="i in 5" :key="i" :class="['h-[118px] rounded-xl', i === 5 && 'col-span-2 lg:col-span-2 xl:col-span-1']" />
+    <!-- 紧凑 KPI 统计条 -->
+    <div v-if="!data" class="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
+      <Skeleton v-for="i in 5" :key="i" :class="['h-[74px] rounded-xl', i === 5 && 'col-span-2 lg:col-span-2 xl:col-span-1']" />
     </div>
-    <div v-else-if="stats" class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
-      <Card class="hover:border-primary/40 cursor-pointer gap-1 py-4 transition-colors" @click="router.push('/tasks')">
-        <CardHeader>
-          <CardDescription class="flex items-center gap-2"><ListChecks class="size-4" />{{ t('dashboard.stats.tasks') }}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div class="stat-number">{{ stats.taskCount }}</div>
-          <p class="text-muted-foreground mt-1 text-xs">{{ t('dashboard.stats.enabledTasks', { n: stats.enabledTaskCount }) }}</p>
-        </CardContent>
+    <div v-else-if="stats" class="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
+      <Card class="hover:border-primary/40 cursor-pointer flex-row items-center gap-3 px-3.5 py-3 transition-colors" @click="router.push('/tasks')">
+        <div class="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+          <ListChecks class="size-4" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="text-muted-foreground truncate text-xs">{{ t('dashboard.stats.tasks') }}</div>
+          <div class="text-lg leading-tight font-semibold tracking-tight tabular-nums">{{ stats.taskCount }}</div>
+          <div class="text-muted-foreground mt-0.5 truncate text-[11px] leading-tight">{{ t('dashboard.stats.enabledTasks', { n: stats.enabledTaskCount }) }}</div>
+        </div>
       </Card>
-      <Card class="hover:border-primary/40 cursor-pointer gap-1 py-4 transition-colors" @click="router.push('/runs')">
-        <CardHeader>
-          <CardDescription class="flex items-center gap-2"><Activity class="size-4" />{{ t('dashboard.stats.runs24h') }}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div class="flex items-baseline gap-2 stat-number">
+
+      <Card class="hover:border-primary/40 cursor-pointer flex-row items-center gap-3 px-3.5 py-3 transition-colors" @click="router.push('/runs')">
+        <div class="bg-info/10 text-info flex size-9 shrink-0 items-center justify-center rounded-lg">
+          <Activity class="size-4" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="text-muted-foreground truncate text-xs">{{ t('dashboard.stats.runs24h') }}</div>
+          <div class="flex items-baseline gap-1 text-lg leading-tight font-semibold tracking-tight tabular-nums">
             <span class="text-success">{{ stats.success24h }}</span>
-            <span class="text-muted-foreground text-base font-normal">/</span>
+            <span class="text-muted-foreground text-sm font-normal">/</span>
             <span :class="stats.failed24h ? 'text-destructive' : ''">{{ stats.failed24h }}</span>
           </div>
-          <p class="text-muted-foreground mt-1 text-xs">
+          <div class="text-muted-foreground mt-0.5 truncate text-[11px] leading-tight">
             {{ t('dashboard.stats.totalRuns', { n: stats.runs24h }) }}<template v-if="successRate !== null">{{ t('dashboard.stats.successRate', { n: successRate }) }}</template>
-          </p>
-        </CardContent>
+          </div>
+        </div>
       </Card>
-      <Card class="hover:border-primary/40 cursor-pointer gap-1 py-4 transition-colors" @click="router.push('/accounts')">
-        <CardHeader>
-          <CardDescription class="flex items-center gap-2"><UserRoundKey class="size-4" />{{ t('dashboard.stats.accounts') }}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div class="stat-number">{{ stats.accountCount }}</div>
-          <p class="text-muted-foreground mt-1 text-xs">{{ t('dashboard.stats.managedRecords', { n: data.records?.length ?? 0 }) }}</p>
-        </CardContent>
+
+      <Card class="hover:border-primary/40 cursor-pointer flex-row items-center gap-3 px-3.5 py-3 transition-colors" @click="router.push('/accounts')">
+        <div class="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+          <UserRoundKey class="size-4" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="text-muted-foreground truncate text-xs">{{ t('dashboard.stats.accounts') }}</div>
+          <div class="text-lg leading-tight font-semibold tracking-tight tabular-nums">{{ stats.accountCount }}</div>
+          <div class="text-muted-foreground mt-0.5 truncate text-[11px] leading-tight">{{ t('dashboard.stats.managedRecords', { n: data.records?.length ?? 0 }) }}</div>
+        </div>
       </Card>
-      <Card class="hover:border-primary/40 cursor-pointer gap-1 py-4 transition-colors" @click="router.push('/notifiers')">
-        <CardHeader>
-          <CardDescription class="flex items-center gap-2"><Bell class="size-4" />{{ t('dashboard.stats.notifiers') }}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div class="stat-number">{{ stats.notifierCount }}</div>
-          <p class="text-muted-foreground mt-1 text-xs">{{ t('dashboard.stats.notifierHint') }}</p>
-        </CardContent>
+
+      <Card class="hover:border-primary/40 cursor-pointer flex-row items-center gap-3 px-3.5 py-3 transition-colors" @click="router.push('/notifiers')">
+        <div class="bg-warning/10 text-warning flex size-9 shrink-0 items-center justify-center rounded-lg">
+          <Bell class="size-4" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="text-muted-foreground truncate text-xs">{{ t('dashboard.stats.notifiers') }}</div>
+          <div class="text-lg leading-tight font-semibold tracking-tight tabular-nums">{{ stats.notifierCount }}</div>
+          <div class="text-muted-foreground mt-0.5 truncate text-[11px] leading-tight">{{ t('dashboard.stats.enabledNotifiers', { n: enabledNotifierCount }) }}</div>
+        </div>
       </Card>
+
       <Card
         :class="[
-          'col-span-2 cursor-pointer gap-1 py-4 transition-colors lg:col-span-2 xl:col-span-1',
+          'col-span-2 cursor-pointer flex-row items-center gap-3 px-3.5 py-3 transition-colors lg:col-span-2 xl:col-span-1',
           cfst?.installed ? 'hover:border-primary/40' : 'border-destructive/50 bg-destructive/5',
         ]"
         @click="router.push('/cfst')"
       >
-        <CardHeader>
-          <CardDescription class="flex items-center gap-2"><CloudDownload class="size-4" />{{ t('dashboard.stats.cfstVersion') }}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div :class="[cfst?.installed ? 'stat-number truncate' : 'text-destructive text-xl leading-tight font-semibold break-words sm:text-2xl xl:text-[22px]']" :title="cfst?.installed ? cfst.version || t('dashboard.stats.installed') : t('dashboard.stats.notInstalled')">
+        <div
+          :class="[
+            'flex size-9 shrink-0 items-center justify-center rounded-lg',
+            cfst?.installed ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive',
+          ]"
+        >
+          <CloudDownload class="size-4" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="text-muted-foreground truncate text-xs">{{ t('dashboard.stats.cfstVersion') }}</div>
+          <div
+            :class="[
+              'truncate text-lg leading-tight font-semibold tracking-tight',
+              cfst?.installed ? 'tabular-nums' : 'text-destructive',
+            ]"
+            :title="cfst?.installed ? cfst.version || t('dashboard.stats.installed') : t('dashboard.stats.notInstalled')"
+          >
             {{ cfst?.installed ? cfst.version || t('dashboard.stats.installed') : t('dashboard.stats.notInstalled') }}
           </div>
-          <p class="text-muted-foreground mt-1 text-xs">CloudflareSpeedTest</p>
-        </CardContent>
+          <div class="text-muted-foreground mt-0.5 truncate text-[11px] leading-tight">CloudflareSpeedTest</div>
+        </div>
       </Card>
     </div>
 
     <template v-if="data">
       <!-- 运行中 -->
-      <Card v-if="data.active?.length" class="border-info/30 gap-3 py-4">
-        <CardHeader>
+      <Card v-if="data.active?.length" class="border-info/30 gap-2.5 py-3">
+        <CardHeader class="py-0">
           <CardTitle class="flex items-center gap-2">
             <span class="relative flex size-2">
               <span class="bg-info absolute inline-flex size-full animate-ping rounded-full opacity-75" />
               <span class="bg-info relative inline-flex size-2 rounded-full" />
             </span>
             {{ t('dashboard.active.title') }}
+            <ToneBadge tone="info" class="tabular-nums">{{ data.active.length }}</ToneBadge>
           </CardTitle>
         </CardHeader>
         <CardContent class="grid grid-cols-1 gap-2">
@@ -177,7 +228,7 @@ function onMetric(v: unknown) {
             v-for="r in data.active"
             :key="r.id"
             type="button"
-            class="hover:bg-accent/60 group grid grid-cols-1 gap-2 rounded-lg border p-3 text-left transition-colors"
+            class="hover:bg-accent/60 group grid grid-cols-1 gap-2 rounded-lg border p-2.5 text-left transition-colors"
             @click="openRun(r)"
           >
             <div class="flex flex-wrap items-center gap-2">
@@ -197,12 +248,18 @@ function onMetric(v: unknown) {
         </CardContent>
       </Card>
 
-      <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <div class="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <!-- 当前记录 -->
         <Card class="gap-0 py-0 xl:col-span-2">
-          <CardHeader class="border-b py-3 [.border-b]:pb-3">
-            <CardTitle class="flex items-center gap-2"><Globe class="text-muted-foreground size-4" />{{ t('dashboard.records.title') }}</CardTitle>
-            <CardDescription>{{ t('dashboard.records.description') }}</CardDescription>
+          <CardHeader class="border-b py-2.5 [.border-b]:pb-2.5">
+            <CardTitle class="flex items-center gap-2">
+              <Globe class="text-primary size-4 shrink-0" />
+              <span>{{ t('dashboard.records.title') }}</span>
+              <ToneBadge tone="neutral" class="tabular-nums">{{ data.records?.length ?? 0 }}</ToneBadge>
+            </CardTitle>
+            <CardAction class="hidden self-center sm:block">
+              <span class="text-muted-foreground text-xs">{{ t('dashboard.records.description') }}</span>
+            </CardAction>
           </CardHeader>
           <CardContent class="p-0">
             <EmptyState v-if="!data.records?.length" :icon="Globe" compact :title="t('dashboard.records.emptyTitle')" :description="t('dashboard.records.emptyDesc')">
@@ -211,8 +268,8 @@ function onMetric(v: unknown) {
             </EmptyState>
             <template v-else>
               <!-- 移动端紧凑列表：IPv4 不折行、IPv6 完整可读 -->
-              <div class="max-h-96 divide-y overflow-y-auto sm:hidden">
-                <div v-for="(r, i) in data.records" :key="`mr-${i}`" class="grid grid-cols-1 gap-1.5 px-4 py-3 text-xs">
+              <div class="max-h-72 divide-y overflow-y-auto sm:hidden">
+                <div v-for="(r, i) in data.records" :key="`mr-${i}`" class="grid grid-cols-1 gap-1 px-4 py-2.5 text-xs">
                   <div class="flex items-start justify-between gap-2">
                     <span class="min-w-0 flex-1 text-sm font-medium break-all">{{ r.fqdn }}</span>
                     <ToneBadge class="shrink-0">{{ r.type }}</ToneBadge>
@@ -224,7 +281,7 @@ function onMetric(v: unknown) {
                   </div>
                 </div>
               </div>
-              <div class="hidden max-h-96 overflow-y-auto sm:block">
+              <div class="hidden max-h-72 overflow-y-auto sm:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -257,20 +314,24 @@ function onMetric(v: unknown) {
 
         <!-- 即将执行 -->
         <Card class="gap-0 py-0">
-          <CardHeader class="border-b py-3 [.border-b]:pb-3">
-            <CardTitle class="flex items-center gap-2"><CalendarClock class="text-muted-foreground size-4" />{{ t('dashboard.upcoming.title') }}</CardTitle>
-            <CardDescription>{{ t('dashboard.upcoming.description') }}</CardDescription>
+          <CardHeader class="border-b py-2.5 [.border-b]:pb-2.5">
+            <CardTitle class="flex items-center gap-2">
+              <CalendarClock class="text-primary size-4 shrink-0" />
+              <span>{{ t('dashboard.upcoming.title') }}</span>
+              <ToneBadge tone="neutral" class="tabular-nums">{{ data.upcoming?.length ?? 0 }}</ToneBadge>
+            </CardTitle>
           </CardHeader>
           <CardContent class="p-0">
             <EmptyState v-if="!data.upcoming?.length" :icon="CalendarClock" compact :title="t('dashboard.upcoming.emptyTitle')" :description="t('dashboard.upcoming.emptyDesc')">
               <Button v-if="!stats?.taskCount" size="sm" variant="outline" @click="router.push('/tasks/new')">{{ t('dashboard.newTask') }}</Button>
               <Button v-else size="sm" variant="outline" @click="router.push('/tasks')">{{ t('dashboard.upcoming.manageTasks') }}</Button>
             </EmptyState>
-            <ul v-else class="divide-y">
+            <ul v-else class="max-h-72 divide-y overflow-y-auto">
               <li v-for="u in data.upcoming" :key="u.taskId + u.nextRunAt">
-                <router-link :to="`/tasks/${u.taskId}`" class="hover:bg-accent/50 flex items-center gap-3 px-5 py-3 transition-colors">
+                <router-link :to="`/tasks/${u.taskId}`" class="hover:bg-accent/50 flex items-center gap-2.5 px-4 py-2.5 transition-colors sm:px-5">
+                  <Clock class="text-muted-foreground size-3.5 shrink-0" />
                   <span class="min-w-0 flex-1 truncate text-sm font-medium" :title="u.taskName">{{ u.taskName }}</span>
-                  <span class="text-muted-foreground text-xs tabular-nums" :title="fmtTime(u.nextRunAt)">{{ fromNow(u.nextRunAt) }}</span>
+                  <span class="text-muted-foreground shrink-0 text-xs tabular-nums" :title="fmtTime(u.nextRunAt)">{{ fromNow(u.nextRunAt) }}</span>
                 </router-link>
               </li>
             </ul>
@@ -279,15 +340,18 @@ function onMetric(v: unknown) {
       </div>
 
       <!-- 趋势 -->
-      <Card class="gap-4">
-        <CardHeader>
-          <CardTitle class="flex items-center gap-2"><TrendingUp class="text-muted-foreground size-4" />{{ t('dashboard.trend.title') }}</CardTitle>
-          <CardDescription>{{ t('dashboard.trend.description') }}</CardDescription>
-          <CardAction>
+      <Card class="gap-2.5 py-3.5">
+        <CardHeader class="py-0">
+          <CardTitle class="flex items-center gap-2">
+            <TrendingUp class="text-primary size-4 shrink-0" />
+            <span>{{ t('dashboard.trend.title') }}</span>
+            <span class="text-muted-foreground hidden text-xs font-normal sm:inline">{{ t('dashboard.trend.description') }}</span>
+          </CardTitle>
+          <CardAction class="self-center">
             <Tabs :model-value="metric" @update:model-value="onMetric">
-              <TabsList class="h-8">
-                <TabsTrigger value="latency" class="text-xs">{{ t('dashboard.trend.latency') }}</TabsTrigger>
-                <TabsTrigger value="speed" class="text-xs">{{ t('dashboard.trend.speed') }}</TabsTrigger>
+              <TabsList class="h-7">
+                <TabsTrigger value="latency" class="px-2.5 text-xs">{{ t('dashboard.trend.latency') }}</TabsTrigger>
+                <TabsTrigger value="speed" class="px-2.5 text-xs">{{ t('dashboard.trend.speed') }}</TabsTrigger>
               </TabsList>
             </Tabs>
           </CardAction>
@@ -302,10 +366,14 @@ function onMetric(v: unknown) {
 
       <!-- 最近执行 -->
       <Card class="gap-0 py-0">
-        <CardHeader class="border-b py-3 [.border-b]:pb-3">
-          <CardTitle class="flex items-center gap-2"><History class="text-muted-foreground size-4" />{{ t('dashboard.recent.title') }}</CardTitle>
-          <CardAction>
-            <Button variant="ghost" size="sm" @click="router.push('/runs')">{{ t('common.viewAll') }}<ArrowRight /></Button>
+        <CardHeader class="border-b py-2.5 [.border-b]:pb-2.5">
+          <CardTitle class="flex items-center gap-2">
+            <History class="text-primary size-4 shrink-0" />
+            <span>{{ t('dashboard.recent.title') }}</span>
+            <ToneBadge v-if="data.lastRuns?.length" tone="neutral" class="tabular-nums">{{ data.lastRuns.length }}</ToneBadge>
+          </CardTitle>
+          <CardAction class="self-center">
+            <Button variant="ghost" size="sm" class="h-7 px-2 text-xs" @click="router.push('/runs')">{{ t('common.viewAll') }}<ArrowRight /></Button>
           </CardAction>
         </CardHeader>
         <CardContent class="p-0">
@@ -320,7 +388,7 @@ function onMetric(v: unknown) {
                 v-for="r in data.lastRuns"
                 :key="`ml-${r.id}`"
                 type="button"
-                class="hover:bg-accent/40 grid w-full grid-cols-1 gap-1.5 px-4 py-3 text-left transition-colors"
+                class="hover:bg-accent/40 grid w-full grid-cols-1 gap-1 px-4 py-2.5 text-left transition-colors"
                 @click="openRun(r)"
               >
                 <div class="flex items-center justify-between gap-2">
