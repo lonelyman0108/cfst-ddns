@@ -226,6 +226,7 @@ var en = map[string]string{
 	"不支持的操作系统: %s":                      "Unsupported operating system: %s",
 	"访问 GitHub API 失败: %w":              "Failed to access the GitHub API: %w",
 	"GitHub API 返回 HTTP %d: %s":         "GitHub API returned HTTP %d: %s",
+	"GitHub API 请求频率受限，请稍后重试":           "GitHub API rate limit exceeded; please try again later",
 	"下载失败（国内网络建议在设置中配置 GitHub 镜像）: %w": "Download failed (if GitHub is slow or blocked, configure a GitHub mirror in Settings): %w",
 	"下载失败: HTTP %d %s":           "Download failed: HTTP %d %s",
 	"压缩包中未找到 cfst 可执行文件":         "No cfst executable found in the archive",
