@@ -15,7 +15,7 @@ export default {
   editTitle: 'DNS アカウントを編集',
   pickTitle: 'DNS プロバイダーを選択',
   createTitle: 'DNS アカウントを追加',
-  pickDescription: 'ドメインを管理しているプロバイダーを選択してください',
+  pickDescription: 'ドメインを管理する DNS プロバイダーを選択してください',
   formDescription: '認証情報はこのマシンにのみ暗号化して保存されます',
   change: '変更',
   getCredentials: '認証情報を取得',

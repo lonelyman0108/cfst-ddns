@@ -330,7 +330,7 @@ async function remove(n: Notifier) {
         <div class="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
           <TypePicker v-if="dlg.step === 1" kind="notifier" :types="meta.notifiers" @pick="pickType" />
           <form v-else id="notifier-form" class="grid grid-cols-1 gap-3" @submit.prevent="save">
-            <div v-if="typeMeta" class="bg-muted/40 flex flex-wrap items-start gap-3 rounded-lg border p-3">
+            <div v-if="typeMeta" class="bg-muted/40 flex flex-wrap items-center gap-3 rounded-lg border p-3">
               <BrandIcon kind="notifier" :type="typeMeta.type" :name="typeMeta.name" class="size-9 shrink-0" />
               <div class="min-w-40 flex-1">
                 <div class="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -339,20 +339,22 @@ async function remove(n: Notifier) {
                     <ArrowLeft class="size-3" />{{ t('notifiers.change') }}
                   </button>
                 </div>
-                <p v-if="typeMeta.description" class="text-muted-foreground mt-1 text-xs leading-relaxed">{{ typeMeta.description }}</p>
+                <p v-if="typeMeta.description" class="text-muted-foreground mt-0.5 text-xs leading-relaxed">{{ typeMeta.description }}</p>
               </div>
-              <Button v-if="typeMeta.docsUrl" variant="outline" size="sm" class="shrink-0" as-child>
-                <a :href="typeMeta.docsUrl" target="_blank" rel="noopener"><ExternalLink />{{ t('notifiers.docs') }}</a>
-              </Button>
+              <div class="ml-auto flex shrink-0 items-center gap-2.5">
+                <Button v-if="typeMeta.docsUrl" variant="outline" size="sm" as-child>
+                  <a :href="typeMeta.docsUrl" target="_blank" rel="noopener"><ExternalLink />{{ t('notifiers.docs') }}</a>
+                </Button>
+                <div v-if="typeMeta.docsUrl" class="bg-border h-5 w-px" />
+                <label class="flex cursor-pointer items-center gap-2 text-xs font-medium select-none">
+                  <span class="text-muted-foreground">{{ t('common.enable') }}</span>
+                  <Switch v-model="dlg.form.enabled" />
+                </label>
+              </div>
             </div>
-            <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-[1fr_auto]">
-              <FormItem :label="t('common.name')" required for="nt-name" :error="dlg.nameError">
-                <Input id="nt-name" v-model="dlg.form.name" maxlength="64" autocomplete="off" />
-              </FormItem>
-              <FormItem :label="t('common.enable')">
-                <div class="flex h-9 items-center"><Switch v-model="dlg.form.enabled" /></div>
-              </FormItem>
-            </div>
+            <FormItem :label="t('common.name')" required for="nt-name" :error="dlg.nameError">
+              <Input id="nt-name" v-model="dlg.form.name" maxlength="64" autocomplete="off" />
+            </FormItem>
             <SchemaForm v-if="typeMeta" :key="dlg.key" ref="schemaRef" v-model="dlg.form.config" :fields="typeMeta.fields" :editing="editing" />
             <Alert v-else variant="destructive"><AlertTitle>{{ t('notifiers.unknownType', { type: dlg.form.type }) }}</AlertTitle></Alert>
 
@@ -380,7 +382,7 @@ async function remove(n: Notifier) {
             <Loader2 v-if="dlg.testing" class="animate-spin" /><Send v-else />{{ t('notifiers.sendTest') }}
           </Button>
           <div class="grid grid-cols-2 gap-2 sm:flex">
-            <Button type="button" variant="ghost" @click="dlg.open = false">{{ t('common.cancel') }}</Button>
+            <Button type="button" variant="outline" @click="dlg.open = false">{{ t('common.cancel') }}</Button>
             <Button type="submit" form="notifier-form" :disabled="dlg.saving || !typeMeta"><Loader2 v-if="dlg.saving" class="animate-spin" />{{ t('common.save') }}</Button>
           </div>
         </DialogFooter>

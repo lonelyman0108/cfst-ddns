@@ -30,6 +30,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import FormItem from './FormItem.vue'
 import NumInput from './NumInput.vue'
+import SettingRow from './SettingRow.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -104,80 +105,84 @@ defineExpose({ validate })
 
 <template>
   <div class="grid grid-cols-1 gap-3">
-    <FormItem
-      v-for="f in visibleFields"
-      :key="f.key"
-      :label="f.label"
-      :for="`sf-${f.key}`"
-      :required="f.required && f.type !== 'switch'"
-      :help="f.help"
-      :error="errors[f.key]"
-    >
-      <Input
-        v-if="f.type === 'text'"
-        :id="`sf-${f.key}`"
-        :model-value="textValue(f)"
-        :placeholder="placeholderOf(f)"
-        autocomplete="off"
-        :aria-invalid="!!errors[f.key]"
-        @update:model-value="setText(f, $event)"
-      />
-      <div v-else-if="f.type === 'password'" class="relative">
+    <template v-for="f in visibleFields" :key="f.key">
+      <div v-if="f.type === 'switch'" class="rounded-lg border">
+        <SettingRow :label="f.label" :description="f.help" :for="`sf-${f.key}`">
+          <Switch
+            :id="`sf-${f.key}`"
+            :model-value="model[f.key] === 'true'"
+            @update:model-value="model[f.key] = $event ? 'true' : 'false'"
+          />
+        </SettingRow>
+      </div>
+      <FormItem
+        v-else
+        :label="f.label"
+        :for="`sf-${f.key}`"
+        :required="f.required"
+        :help="f.help"
+        :error="errors[f.key]"
+      >
         <Input
+          v-if="f.type === 'text'"
           :id="`sf-${f.key}`"
-          :type="reveal[f.key] ? 'text' : 'password'"
           :model-value="textValue(f)"
           :placeholder="placeholderOf(f)"
-          autocomplete="new-password"
-          class="pr-9 font-mono"
+          autocomplete="off"
           :aria-invalid="!!errors[f.key]"
           @update:model-value="setText(f, $event)"
         />
-        <button
-          type="button"
-          tabindex="-1"
-          class="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex w-9 items-center justify-center"
-          @click="reveal[f.key] = !reveal[f.key]"
+        <div v-else-if="f.type === 'password'" class="relative">
+          <Input
+            :id="`sf-${f.key}`"
+            :type="reveal[f.key] ? 'text' : 'password'"
+            :model-value="textValue(f)"
+            :placeholder="placeholderOf(f)"
+            autocomplete="new-password"
+            class="pr-9 font-mono"
+            :aria-invalid="!!errors[f.key]"
+            @update:model-value="setText(f, $event)"
+          />
+          <button
+            type="button"
+            tabindex="-1"
+            class="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex w-9 items-center justify-center"
+            @click="reveal[f.key] = !reveal[f.key]"
+          >
+            <EyeOff v-if="reveal[f.key]" class="size-4" />
+            <Eye v-else class="size-4" />
+          </button>
+        </div>
+        <Textarea
+          v-else-if="f.type === 'textarea'"
+          :id="`sf-${f.key}`"
+          :model-value="textValue(f)"
+          :placeholder="placeholderOf(f)"
+          class="min-h-20 font-mono text-code"
+          :aria-invalid="!!errors[f.key]"
+          @update:model-value="setText(f, $event)"
+        />
+        <NumInput
+          v-else-if="f.type === 'number'"
+          :id="`sf-${f.key}`"
+          :model-value="numberValue(f)"
+          class="max-w-56"
+          @update:model-value="setNumber(f, $event)"
+        />
+        <Select
+          v-else-if="f.type === 'select'"
+          :model-value="model[f.key] || undefined"
+          @update:model-value="setText(f, String($event ?? ''))"
         >
-          <EyeOff v-if="reveal[f.key]" class="size-4" />
-          <Eye v-else class="size-4" />
-        </button>
-      </div>
-      <Textarea
-        v-else-if="f.type === 'textarea'"
-        :id="`sf-${f.key}`"
-        :model-value="textValue(f)"
-        :placeholder="placeholderOf(f)"
-        class="min-h-20 font-mono text-code"
-        :aria-invalid="!!errors[f.key]"
-        @update:model-value="setText(f, $event)"
-      />
-      <NumInput
-        v-else-if="f.type === 'number'"
-        :id="`sf-${f.key}`"
-        :model-value="numberValue(f)"
-        class="max-w-56"
-        @update:model-value="setNumber(f, $event)"
-      />
-      <Switch
-        v-else-if="f.type === 'switch'"
-        :id="`sf-${f.key}`"
-        :model-value="model[f.key] === 'true'"
-        @update:model-value="model[f.key] = $event ? 'true' : 'false'"
-      />
-      <Select
-        v-else-if="f.type === 'select'"
-        :model-value="model[f.key] || undefined"
-        @update:model-value="setText(f, String($event ?? ''))"
-      >
-        <SelectTrigger :id="`sf-${f.key}`" class="w-full" :aria-invalid="!!errors[f.key]">
-          <SelectValue :placeholder="f.placeholder || t('format.form.select')" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem v-for="o in f.options || []" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
-        </SelectContent>
-      </Select>
-      <Input v-else :id="`sf-${f.key}`" :model-value="textValue(f)" autocomplete="off" @update:model-value="setText(f, $event)" />
-    </FormItem>
+          <SelectTrigger :id="`sf-${f.key}`" class="w-full" :aria-invalid="!!errors[f.key]">
+            <SelectValue :placeholder="f.placeholder || t('format.form.select')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="o in f.options || []" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <Input v-else :id="`sf-${f.key}`" :model-value="textValue(f)" autocomplete="off" @update:model-value="setText(f, $event)" />
+      </FormItem>
+    </template>
   </div>
 </template>

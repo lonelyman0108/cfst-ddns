@@ -1,6 +1,6 @@
 // 登录页与首次创建管理员
 export default {
-  tagline: 'Cloudflare IP を速度テストし、最適な IP を DNS レコードに自動で反映',
+  tagline: 'Cloudflare IP を自動で速度テスト・最適化し、DNS レコードへ同期',
   serverDown: 'サーバーに接続できません',
   serverDownHint: 'バックエンドサービスが起動しているか確認してください',
   setupTitle: '管理者の作成',
@@ -30,6 +30,6 @@ export default {
     created: '管理者を作成しました',
     restored: '管理者を作成し、バックアップから設定を復元しました',
     restoreFailed: '管理者は作成されましたが、バックアップの復元に失敗しました',
-    restoreFailedHint: '「設定 → バックアップ / 復元」でバックアップファイルを選び直してください',
+    restoreFailedHint: '「設定 → バックアップと移行」でバックアップファイルを選び直してください',
   },
 }

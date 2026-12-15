@@ -48,7 +48,7 @@ export function fmtPercent(v?: number | null): string {
   return `${(v * 100).toFixed(1)}%`
 }
 
-export async function copyText(text: string, tip?: string) {
+export async function copyText(text: string, tip?: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text)
@@ -60,12 +60,15 @@ export async function copyText(text: string, tip?: string) {
       ta.style.opacity = '0'
       document.body.appendChild(ta)
       ta.select()
-      document.execCommand('copy')
+      const ok = document.execCommand('copy')
       document.body.removeChild(ta)
+      if (!ok) throw new Error('execCommand copy failed')
     }
     toast.success(tip ?? t('common.copied'))
+    return true
   } catch {
     toast.error(t('format.copyFailed'))
+    return false
   }
 }
 

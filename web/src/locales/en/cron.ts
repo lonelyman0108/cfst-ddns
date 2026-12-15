@@ -5,11 +5,11 @@ export default {
     hourly: 'Hourly',
     every6h: 'Every 6 hours',
     every12h: 'Every 12 hours',
-    daily3: 'Daily at 3:00',
+    daily3: 'Daily 03:00',
     manual: 'Manual only',
   },
   at: {
-    daily0: 'Daily at 00:00',
+    daily0: 'Daily 00:00',
     weekly: 'Every Sunday at 00:00',
     monthly: 'Monthly on day 1 at 00:00',
     yearly: 'Yearly on Jan 1 at 00:00',
@@ -28,7 +28,7 @@ export default {
   input: {
     custom: 'Custom cron',
     placeholder: 'min hour day month weekday, e.g. 0 */2 * * *',
-    manualHint: 'Not run automatically; trigger manually or via Webhook only',
+    manualHint: 'Not scheduled automatically; trigger manually or via Webhook only',
     next: 'Next',
     rel: ' ({rel})',
     showMore: 'Show more',

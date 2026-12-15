@@ -22,7 +22,7 @@ func init() {
 			{Key: "apiBase", Label: "API 地址", Type: schema.Text, Default: "https://api.telegram.org",
 				Help: "国内网络可填写反代地址"},
 			{Key: "threadId", Label: "话题 ID（可选）", Type: schema.Text},
-			{Key: "silent", Label: "静默发送", Type: schema.Switch, Default: "false"},
+			{Key: "silent", Label: "静默发送", Type: schema.Switch, Default: "false", Help: "静默推送消息，不触发接收端提示音"},
 		},
 	}, func(cfg schema.Config) (Notifier, error) { return &telegram{cfg}, nil })
 }

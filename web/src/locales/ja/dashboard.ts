@@ -1,7 +1,7 @@
 // 仪表盘
 export default {
-  description: '速度テストのタスク、DNS レコード、実行状況の概要',
-  autoRefresh: '10 秒ごとに自動更新 · {time}',
+  description: 'タスク状態、DNS レコード、速度テスト推移の概要',
+  autoRefreshTip: '10 秒ごとに自動更新 · 右のボタンで今すぐ同期',
   cfstMissing: {
     title: 'CloudflareSpeedTest（cfst）がインストールされていません',
     text: 'このままではタスクで速度テストを実行できません。先に cfst をインストールしてください。',
@@ -16,7 +16,7 @@ export default {
     accounts: 'DNS アカウント',
     managedRecords: '管理レコード {n} 件',
     notifiers: '通知チャネル',
-    notifierHint: '成功 / 失敗 / IP 変更時に通知',
+    enabledNotifiers: '有効 {n} 件',
     cfstVersion: 'cfst バージョン',
     installed: 'インストール済み',
     notInstalled: '未インストール',
@@ -29,9 +29,9 @@ export default {
   },
   records: {
     title: '現在のレコード',
-    description: '各対象レコードに最後に書き込まれた値',
-    emptyTitle: 'レコードはまだありません',
-    emptyDesc: 'タスクが成功すると、各ドメインが現在解決している IP がここに表示されます',
+    description: '各対象レコードの現在の有効値',
+    emptyTitle: 'レコードはありません',
+    emptyDesc: 'タスクが成功すると、各ドメインの現在の解決 IP が表示されます',
     domain: 'ドメイン',
     type: '種類',
     value: '値',
@@ -40,18 +40,17 @@ export default {
   },
   upcoming: {
     title: '実行予定',
-    description: 'cron スケジュールによる次回の実行',
-    emptyTitle: 'スケジュールなし',
-    emptyDesc: 'タスクにスケジュールを設定すると表示されます',
+    emptyTitle: '定期タスクはありません',
+    emptyDesc: 'タスクに定期スケジュールを設定するとここに表示されます',
     manageTasks: 'タスクを管理',
   },
   trend: {
     title: 'レイテンシと速度の推移',
-    description: '直近 50 回の成功した実行の最良値',
+    description: '直近 50 回の成功実行における最良値',
     latency: 'レイテンシ',
     speed: '速度',
     emptyTitle: 'データなし',
-    emptyDesc: 'タスクが成功するとここに推移が表示されます',
+    emptyDesc: 'タスクが成功すると推移グラフが自動生成されます',
   },
   recent: {
     title: '最近の実行',
@@ -64,6 +63,6 @@ export default {
     time: '時刻',
   },
   quickStart: 'クイックスタート',
-  goRun: 'タスクを実行',
+  goRun: 'タスクへ',
   newTask: '新規タスク',
 }

@@ -7,7 +7,7 @@ export default {
     ipUnchanged: "IP に変更はありません",
     partialFailed: "{total} 件中 {failed} 件のレコード更新に失敗しました",
     allFailed: "すべての DNS レコードの更新に失敗しました",
-    noIP: "利用可能な IP が見つからず、DNS レコードは変更していません",
+    noIP: "利用可能な IP を取得できなかったため、DNS レコードは変更していません",
     healthNoQualifiedIP: "ヘルスチェックのしきい値を満たす新しい IP が見つからなかったため、DNS レコードは変更されませんでした",
     verifyFailed: "プロトコル検証を通過した候補 IP がなかったため、DNS レコードは変更されませんでした",
     noTargets: "タスクに対象レコードが設定されていません",

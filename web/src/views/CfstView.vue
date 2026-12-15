@@ -9,6 +9,7 @@ import {
   Download,
   ExternalLink,
   FileArchive,
+  FileDown,
   FileText,
   Gauge,
   Info,
@@ -22,7 +23,7 @@ import {
   X,
 } from '@lucide/vue'
 import { cfstApi } from '@/api'
-import type { CfstCandidate, CfstRelease, CfstStatus, IPFileKind } from '@/api'
+import type { CfstCandidate, CfstRelease, CfstStatus, IPFile, IPFileKind } from '@/api'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -70,13 +71,14 @@ async function loadReleases() {
   }
 }
 
-// 后端正在安装（如启动时自动安装）时轮询状态
+// 后端正在安装（如启动时自动安装）时轮询状态；安装结束自动刷新默认 IP 段元数据
 let poll: ReturnType<typeof setInterval> | undefined
 watch(
   () => !!status.value?.installing && !installing.value,
-  (on) => {
+  (on, prev) => {
     clearInterval(poll)
     if (on) poll = setInterval(loadStatus, 3000)
+    else if (prev) refreshIPFilesAfterBinaryChange(true)
   },
 )
 onBeforeUnmount(() => clearInterval(poll))
@@ -127,6 +129,7 @@ async function install(version: string) {
     const r = await cfstApi.install(version)
     toast.success(t('cfst.installed', { version: r.version }), { id, description: undefined })
     await loadStatus()
+    refreshIPFilesAfterBinaryChange(true)
   } catch {
     toast.dismiss(id)
   } finally {
@@ -186,6 +189,7 @@ async function submitUpload() {
     toast.success(t('cfst.upload.done', { version: r.version }), { description: `${r.os}/${r.arch}` })
     upload.open = false
     await loadStatus()
+    refreshIPFilesAfterBinaryChange(true)
   } catch {
     /* 已提示 */
   } finally {
@@ -218,6 +222,7 @@ async function adopt(c: CfstCandidate) {
     toast.success(t('cfst.scan.adopted', { version: r.version }), { description: c.path })
     scan.open = false
     await loadStatus()
+    refreshIPFilesAfterBinaryChange(true)
   } catch {
     /* 已提示 */
   } finally {
@@ -229,24 +234,58 @@ async function adopt(c: CfstCandidate) {
 const mirrorOpen = ref(false)
 
 // ---------- IP 文件 ----------
+interface IPFileState {
+  content: string
+  original: string
+  usingDefault: boolean
+  defaultLines: number
+  defaultContent: string
+  loading: boolean
+  saving: boolean
+  loaded: boolean
+  error: boolean
+}
+
 const ipTab = ref<IPFileKind>('v4')
-const ipFiles = reactive<Record<IPFileKind, { content: string; original: string; loading: boolean; saving: boolean; loaded: boolean }>>({
-  v4: { content: '', original: '', loading: false, saving: false, loaded: false },
-  v6: { content: '', original: '', loading: false, saving: false, loaded: false },
+const ipFiles = reactive<Record<IPFileKind, IPFileState>>({
+  v4: { content: '', original: '', usingDefault: true, defaultLines: 0, defaultContent: '', loading: false, saving: false, loaded: false, error: false },
+  v6: { content: '', original: '', usingDefault: true, defaultLines: 0, defaultContent: '', loading: false, saving: false, loaded: false, error: false },
 })
 
 const countLines = (s: string) => s.split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('#')).length
 
-async function loadIPFile(kind: IPFileKind) {
+function applyIPFile(kind: IPFileKind, r: IPFile, preserveDraft = false) {
   const f = ipFiles[kind]
-  f.loading = true
-  try {
-    const r = await cfstApi.getIPFile(kind)
+  const hasDraft = preserveDraft && f.loaded && f.content !== f.original
+  if (!hasDraft) {
     f.content = r.content ?? ''
     f.original = f.content
-    f.loaded = true
+  }
+  f.usingDefault = r.usingDefault ?? countLines(r.content ?? '') === 0
+  f.defaultLines = r.defaultLines ?? 0
+  f.defaultContent = r.defaultContent ?? ''
+  f.loaded = true
+  f.error = false
+}
+
+function refreshIPFilesAfterBinaryChange(preserveDraft = false) {
+  const other: IPFileKind = ipTab.value === 'v4' ? 'v6' : 'v4'
+  if (ipFiles[other].loaded && ipFiles[other].content !== ipFiles[other].original) {
+    loadIPFile(other, true)
+  } else {
+    ipFiles[other].loaded = false
+  }
+  loadIPFile(ipTab.value, preserveDraft)
+}
+
+async function loadIPFile(kind: IPFileKind, preserveDraft = false) {
+  const f = ipFiles[kind]
+  f.loading = true
+  f.error = false
+  try {
+    applyIPFile(kind, await cfstApi.getIPFile(kind), preserveDraft)
   } catch {
-    /* 已提示 */
+    if (!f.loaded) f.error = true
   } finally {
     f.loading = false
   }
@@ -258,13 +297,30 @@ function onTab(v: unknown) {
   if (!ipFiles[k].loaded) loadIPFile(k)
 }
 
+async function fillDefaultIPFile(kind: IPFileKind) {
+  const f = ipFiles[kind]
+  if (!f.defaultContent.trim()) {
+    toast.info(t('cfst.ipFile.noDefault'))
+    return
+  }
+  if (f.content.trim() && f.content.trim() !== f.defaultContent.trim()) {
+    const ok = await confirm({
+      title: t('cfst.ipFile.fillConfirmTitle'),
+      description: t('cfst.ipFile.fillConfirmDesc'),
+      confirmText: t('cfst.ipFile.fillDefault'),
+    })
+    if (!ok) return
+  }
+  f.content = f.defaultContent
+}
+
 async function saveIPFile(kind: IPFileKind) {
   const f = ipFiles[kind]
   f.saving = true
   try {
-    await cfstApi.saveIPFile(kind, f.content)
-    f.original = f.content
-    toast.success(t('cfst.ipFile.saved'))
+    const r = await cfstApi.saveIPFile(kind, f.content)
+    applyIPFile(kind, r)
+    toast.success(r.usingDefault ? t('cfst.ipFile.clearedToDefault') : t('cfst.ipFile.saved'))
   } catch {
     /* 已提示 */
   } finally {
@@ -273,6 +329,12 @@ async function saveIPFile(kind: IPFileKind) {
 }
 
 async function resetIPFile(kind: IPFileKind) {
+  const f = ipFiles[kind]
+  // 若服务器尚未保存自定义内容，仅清空本地未保存草稿
+  if (f.usingDefault && !f.original) {
+    f.content = ''
+    return
+  }
   const ok = await confirm({
     title: t('cfst.ipFile.resetTitle'),
     description: t('cfst.ipFile.resetDescription', { file: kind === 'v4' ? 'ip.txt' : 'ipv6.txt' }),
@@ -280,12 +342,9 @@ async function resetIPFile(kind: IPFileKind) {
     destructive: true,
   })
   if (!ok) return
-  const f = ipFiles[kind]
   f.saving = true
   try {
-    const r = await cfstApi.resetIPFile(kind)
-    f.content = r.content ?? ''
-    f.original = f.content
+    applyIPFile(kind, await cfstApi.resetIPFile(kind))
     toast.success(t('cfst.ipFile.resetDone'))
   } catch {
     /* 已提示 */
@@ -491,20 +550,55 @@ onMounted(() => {
           </TabsList>
           <TabsContent v-for="k in ['v4', 'v6'] as const" :key="k" :value="k" class="mt-3">
             <Skeleton v-if="ipFiles[k].loading && !ipFiles[k].loaded" class="h-72" />
+            <EmptyState
+              v-else-if="ipFiles[k].error && !ipFiles[k].loaded"
+              :icon="CircleAlert"
+              compact
+              :title="t('cfst.ipFile.loadFailed')"
+              :description="t('cfst.ipFile.loadFailedHint')"
+            >
+              <Button variant="outline" size="sm" @click="loadIPFile(k)"><RefreshCw />{{ t('common.retry') }}</Button>
+            </EmptyState>
             <template v-else>
+              <div class="mb-2.5 flex flex-wrap items-center gap-2">
+                <ToneBadge v-if="countLines(ipFiles[k].content) === 0 && ipFiles[k].content === ipFiles[k].original" tone="info">
+                  {{ ipFiles[k].defaultLines > 0 ? t('cfst.ipFile.usingDefaultCount', { n: ipFiles[k].defaultLines }) : t('cfst.ipFile.usingDefault') }}
+                </ToneBadge>
+                <ToneBadge v-else-if="countLines(ipFiles[k].content) === 0" tone="neutral">
+                  {{ ipFiles[k].defaultLines > 0 ? t('cfst.ipFile.willUseDefaultCount', { n: ipFiles[k].defaultLines }) : t('cfst.ipFile.willUseDefault') }}
+                </ToneBadge>
+                <ToneBadge v-else tone="primary">
+                  {{ t('cfst.ipFile.customCount', { n: countLines(ipFiles[k].content) }) }}
+                </ToneBadge>
+                <ToneBadge v-if="ipFiles[k].content !== ipFiles[k].original" tone="warning">{{ t('cfst.ipFile.unsaved') }}</ToneBadge>
+              </div>
               <Textarea
                 v-model="ipFiles[k].content"
                 spellcheck="false"
-                class="scrollbar-thin h-80 resize-y font-mono text-log"
+                class="scrollbar-thin h-72 resize-y font-mono text-log"
                 :placeholder="t('cfst.ipFile.placeholder')"
               />
               <div class="mt-3 flex flex-wrap items-center gap-2">
                 <span class="text-muted-foreground text-xs">
-                  {{ t('cfst.ipFile.lines', { n: countLines(ipFiles[k].content) }) }}
-                  <span v-if="ipFiles[k].content !== ipFiles[k].original" class="text-warning"> · {{ t('cfst.ipFile.unsaved') }}</span>
+                  {{ countLines(ipFiles[k].content) === 0 ? t('cfst.ipFile.defaultHint') : t('cfst.ipFile.customHint') }}
                 </span>
-                <div class="ml-auto flex gap-2">
-                  <Button variant="outline" size="sm" :disabled="ipFiles[k].saving" @click="resetIPFile(k)"><RotateCcw />{{ t('cfst.ipFile.reset') }}</Button>
+                <div class="ml-auto flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="ipFiles[k].saving || !ipFiles[k].defaultContent"
+                    @click="fillDefaultIPFile(k)"
+                  >
+                    <FileDown />{{ t('cfst.ipFile.fillDefault') }}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="ipFiles[k].saving || (ipFiles[k].usingDefault && !ipFiles[k].content)"
+                    @click="resetIPFile(k)"
+                  >
+                    <RotateCcw />{{ t('cfst.ipFile.reset') }}
+                  </Button>
                   <Button size="sm" :disabled="ipFiles[k].saving || ipFiles[k].content === ipFiles[k].original" @click="saveIPFile(k)">
                     <Loader2 v-if="ipFiles[k].saving" class="animate-spin" /><Save v-else />{{ t('common.save') }}
                   </Button>
@@ -549,7 +643,7 @@ onMounted(() => {
           </div>
           <p v-if="upload.error" class="text-destructive text-xs">{{ upload.error }}</p>
 
-          <div v-if="upload.file" class="flex items-center gap-3 rounded-md border px-3 py-2">
+          <div v-if="upload.file" class="flex items-center gap-3 rounded-lg border px-3 py-2">
             <FileArchive class="text-muted-foreground size-5 shrink-0" />
             <div class="min-w-0 flex-1">
               <div class="truncate text-sm font-medium" :title="upload.file.name">{{ upload.file.name }}</div>
@@ -594,7 +688,7 @@ onMounted(() => {
           >
             <Button variant="outline" size="sm" @click="(scan.open = false), openUpload()"><Upload />{{ t('cfst.upload.title') }}</Button>
           </EmptyState>
-          <div v-else class="divide-y rounded-md border">
+          <div v-else class="divide-y rounded-lg border">
             <div v-for="c in scan.list" :key="c.path" class="flex flex-wrap items-center gap-3 px-3 py-2.5 sm:flex-nowrap">
               <div class="min-w-0 flex-1">
                 <div class="font-mono text-code break-all">{{ c.path }}</div>

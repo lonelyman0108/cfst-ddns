@@ -288,7 +288,7 @@ async function remove(a: Account) {
             <Loader2 v-if="dlg.testing" class="animate-spin" /><PlugZap v-else />{{ t('accounts.testConnection') }}
           </Button>
           <div class="grid grid-cols-2 gap-2 sm:flex">
-            <Button type="button" variant="ghost" @click="dlg.open = false">{{ t('common.cancel') }}</Button>
+            <Button type="button" variant="outline" @click="dlg.open = false">{{ t('common.cancel') }}</Button>
             <Button type="submit" form="account-form" :disabled="dlg.saving || !providerMeta"><Loader2 v-if="dlg.saving" class="animate-spin" />{{ t('common.save') }}</Button>
           </div>
         </DialogFooter>

@@ -1,7 +1,7 @@
 // 仪表盘
 export default {
-  description: '測速任務、DNS 紀錄與執行狀況一覽',
-  autoRefresh: '每 10 秒自動重新整理 · {time}',
+  description: '任務狀態、DNS 紀錄與測速趨勢概覽',
+  autoRefreshTip: '每 10 秒自動重新整理 · 點擊右側按鈕立即同步',
   cfstMissing: {
     title: '尚未安裝 CloudflareSpeedTest（cfst）',
     text: '任務將無法執行測速，請先安裝 cfst。',
@@ -16,7 +16,7 @@ export default {
     accounts: 'DNS 帳號',
     managedRecords: '{n} 筆受管紀錄',
     notifiers: '通知管道',
-    notifierHint: '成功 / 失敗 / IP 變化時推播',
+    enabledNotifiers: '{n} 個已啟用',
     cfstVersion: 'cfst 版本',
     installed: '已安裝',
     notInstalled: '未安裝',
@@ -29,9 +29,9 @@ export default {
   },
   records: {
     title: '目前紀錄',
-    description: '每個目標紀錄最近一次寫入的值',
+    description: '各目標紀錄目前生效值',
     emptyTitle: '暫無紀錄',
-    emptyDesc: '任務執行成功後，這裡會顯示各網域目前解析到的 IP',
+    emptyDesc: '任務執行成功後將顯示各網域目前解析 IP',
     domain: '網域',
     type: '類型',
     value: '值',
@@ -40,18 +40,17 @@ export default {
   },
   upcoming: {
     title: '即將執行',
-    description: '依 cron 排程的下一次執行',
-    emptyTitle: '沒有排程',
-    emptyDesc: '為任務設定執行週期後顯示',
+    emptyTitle: '暫無排程任務',
+    emptyDesc: '為任務設定排程週期後將在此顯示',
     manageTasks: '管理任務',
   },
   trend: {
     title: '延遲與速度趨勢',
-    description: '最近 50 次成功執行的最佳值',
+    description: '近 50 次成功執行的最佳指標',
     latency: '延遲',
     speed: '速度',
     emptyTitle: '暫無資料',
-    emptyDesc: '任務成功執行後會在這裡繪製趨勢',
+    emptyDesc: '任務執行成功後將自動產生趨勢曲線',
   },
   recent: {
     title: '最近執行',
@@ -64,6 +63,6 @@ export default {
     time: '時間',
   },
   quickStart: '快速開始',
-  goRun: '前往執行任務',
+  goRun: '前往任務',
   newTask: '新增任務',
 }

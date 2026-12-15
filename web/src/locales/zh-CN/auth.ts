@@ -1,6 +1,6 @@
 // 登录页与首次创建管理员
 export default {
-  tagline: '测速优选 Cloudflare IP，自动写入你的 DNS 记录',
+  tagline: '自动测速优选 Cloudflare IP 并同步 DNS 记录',
   serverDown: '无法连接到服务器',
   serverDownHint: '请确认后端服务已启动',
   setupTitle: '创建管理员',
@@ -30,6 +30,6 @@ export default {
     created: '管理员已创建',
     restored: '管理员已创建，配置已从备份恢复',
     restoreFailed: '管理员已创建，但备份恢复失败',
-    restoreFailedHint: '请在「系统设置 → 备份与恢复」中重新选择备份文件',
+    restoreFailedHint: '请在「系统设置 → 备份与迁移」中重新选择备份文件',
   },
 }

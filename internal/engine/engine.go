@@ -330,7 +330,7 @@ func recordType(ipType string) string {
 // 有固定文案的整体失败原因；messageKeyOf 据此给出前端翻译用的代码。
 var (
 	errNoTargets           = errors.New("任务未配置目标记录")
-	errNoIP                = errors.New("没有获得任何可用 IP，DNS 记录未修改")
+	errNoIP                = errors.New("未获取到可用 IP，DNS 记录未修改")
 	errHealthNoQualifiedIP = errors.New("未找到满足健康检查阈值的新 IP，DNS 记录未修改")
 	errVerifyFailed        = errors.New("候选 IP 均未通过协议验证，DNS 记录未修改")
 	errAllFailed           = errors.New("全部 DNS 记录更新失败")

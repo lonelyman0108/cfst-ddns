@@ -7,7 +7,7 @@ export default {
     ipUnchanged: "IP 未变化",
     partialFailed: "{failed}/{total} 条记录更新失败",
     allFailed: "全部 DNS 记录更新失败",
-    noIP: "没有获得任何可用 IP，DNS 记录未修改",
+    noIP: "未获取到可用 IP，DNS 记录未修改",
     healthNoQualifiedIP: "未找到满足健康检查阈值的新 IP，DNS 记录未修改",
     verifyFailed: "候选 IP 均未通过协议验证，DNS 记录未修改",
     noTargets: "任务未配置目标记录",

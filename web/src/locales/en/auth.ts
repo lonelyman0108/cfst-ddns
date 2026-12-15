@@ -1,6 +1,6 @@
 // 登录页与首次创建管理员
 export default {
-  tagline: 'Speed-test Cloudflare IPs and write the best ones to your DNS records',
+  tagline: 'Automatically speed-test Cloudflare IPs and sync DNS records',
   serverDown: 'Cannot connect to the server',
   serverDownHint: 'Make sure the backend service is running',
   setupTitle: 'Create administrator',
@@ -30,6 +30,6 @@ export default {
     created: 'Administrator created',
     restored: 'Administrator created and config restored from backup',
     restoreFailed: 'Administrator created, but restoring the backup failed',
-    restoreFailedHint: 'Select the backup file again under "Settings → Backup & restore"',
+    restoreFailedHint: 'Select the backup file again under "Settings → Backup & migration"',
   },
 }
