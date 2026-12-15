@@ -20,8 +20,8 @@ function back() {
 <template>
   <div class="mx-auto flex w-full max-w-6xl flex-col gap-4">
     <div class="flex items-center gap-3">
-      <Button variant="ghost" size="icon" class="size-8" @click="back"><ArrowLeft /></Button>
-      <div>
+      <Button variant="ghost" size="icon" class="size-8 shrink-0" @click="back"><ArrowLeft /></Button>
+      <div class="min-w-0 flex-1">
         <h1 class="page-title">
           {{ t('runs.detail.title') }} <span class="text-muted-foreground font-mono">#{{ runId }}</span>
         </h1>

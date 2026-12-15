@@ -85,22 +85,26 @@ const HOOK_CMD = computed(
           <CardTitle>{{ t('help.sections.cfstParams') }}</CardTitle>
           <p class="text-muted-foreground text-sm">{{ t('help.paramsIntro') }}</p>
         </CardHeader>
-        <CardContent class="overflow-x-auto border-t p-0">
+        <CardContent class="border-t p-0">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead class="pl-5">{{ t('help.paramCols.flag') }}</TableHead>
-                <TableHead>{{ t('help.paramCols.name') }}</TableHead>
-                <TableHead>{{ t('help.paramCols.def') }}</TableHead>
-                <TableHead class="pr-5">{{ t('help.paramCols.desc') }}</TableHead>
+                <TableHead class="pl-4 sm:pl-5">{{ t('help.paramCols.flag') }}</TableHead>
+                <TableHead class="hidden sm:table-cell">{{ t('help.paramCols.name') }}</TableHead>
+                <TableHead class="hidden sm:table-cell">{{ t('help.paramCols.def') }}</TableHead>
+                <TableHead class="pr-4 sm:pr-5">{{ t('help.paramCols.desc') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableRow v-for="p in PARAMS" :key="p.flag">
-                <TableCell class="pl-5 font-mono text-code">{{ p.flag }}</TableCell>
-                <TableCell class="min-w-20 whitespace-normal">{{ p.name }}</TableCell>
-                <TableCell class="text-muted-foreground min-w-16 whitespace-normal">{{ p.def }}</TableCell>
-                <TableCell class="text-muted-foreground min-w-48 pr-5 whitespace-normal">{{ p.desc }}</TableCell>
+                <TableCell class="pl-4 align-top whitespace-normal sm:pl-5 sm:align-middle">
+                  <div class="font-mono text-code whitespace-nowrap">{{ p.flag }}</div>
+                  <div class="mt-0.5 text-xs font-medium sm:hidden">{{ p.name }}</div>
+                  <div class="text-muted-foreground text-xs sm:hidden">{{ p.def }}</div>
+                </TableCell>
+                <TableCell class="hidden min-w-20 whitespace-normal sm:table-cell">{{ p.name }}</TableCell>
+                <TableCell class="text-muted-foreground hidden min-w-16 whitespace-normal sm:table-cell">{{ p.def }}</TableCell>
+                <TableCell class="text-muted-foreground min-w-0 pr-4 align-top whitespace-normal break-words sm:min-w-36 sm:pr-5 sm:align-middle">{{ p.desc }}</TableCell>
               </TableRow>
             </TableBody>
           </Table>

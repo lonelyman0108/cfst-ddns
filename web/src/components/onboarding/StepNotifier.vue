@@ -128,14 +128,14 @@ async function save() {
         <TypePicker v-if="!form.type" kind="notifier" :types="meta.notifiers" @pick="pick" />
         <div v-else class="grid grid-cols-1 gap-3">
           <div v-if="typeMeta" class="bg-muted/40 flex flex-wrap items-start gap-3 rounded-lg border p-3">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 text-sm font-medium">
+            <div class="min-w-40 flex-1">
+              <div class="flex flex-wrap items-center gap-2 text-sm font-medium">
                 {{ typeMeta.name }}
                 <InlineLink :icon="ArrowLeft" class="text-xs font-normal" @click="form.type = ''">{{ t('onboarding.change') }}</InlineLink>
               </div>
               <p v-if="typeMeta.description" class="text-muted-foreground mt-1 text-xs leading-relaxed">{{ typeMeta.description }}</p>
             </div>
-            <Button v-if="typeMeta.docsUrl" variant="outline" size="sm" as-child>
+            <Button v-if="typeMeta.docsUrl" variant="outline" size="sm" class="shrink-0" as-child>
               <a :href="typeMeta.docsUrl" target="_blank" rel="noopener"><ExternalLink />{{ t('onboarding.notifier.docs') }}</a>
             </Button>
           </div>

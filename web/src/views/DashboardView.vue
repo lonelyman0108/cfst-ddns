@@ -95,10 +95,10 @@ function onMetric(v: unknown) {
     </Alert>
 
     <!-- 统计卡片 -->
-    <div v-if="!data" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-      <Skeleton v-for="i in 5" :key="i" class="h-[118px] rounded-xl" />
+    <div v-if="!data" class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
+      <Skeleton v-for="i in 5" :key="i" :class="['h-[118px] rounded-xl', i === 5 && 'col-span-2 lg:col-span-2 xl:col-span-1']" />
     </div>
-    <div v-else-if="stats" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+    <div v-else-if="stats" class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
       <Card class="hover:border-primary/40 cursor-pointer gap-1 py-4 transition-colors" @click="router.push('/tasks')">
         <CardHeader>
           <CardDescription class="flex items-center gap-2"><ListChecks class="size-4" />{{ t('dashboard.stats.tasks') }}</CardDescription>
@@ -143,7 +143,7 @@ function onMetric(v: unknown) {
       </Card>
       <Card
         :class="[
-          'cursor-pointer gap-1 py-4 transition-colors sm:col-span-2 xl:col-span-1',
+          'col-span-2 cursor-pointer gap-1 py-4 transition-colors lg:col-span-2 xl:col-span-1',
           cfst?.installed ? 'hover:border-primary/40' : 'border-destructive/50 bg-destructive/5',
         ]"
         @click="router.push('/cfst')"
@@ -152,7 +152,7 @@ function onMetric(v: unknown) {
           <CardDescription class="flex items-center gap-2"><CloudDownload class="size-4" />{{ t('dashboard.stats.cfstVersion') }}</CardDescription>
         </CardHeader>
         <CardContent>
-          <div :class="['stat-number', cfst?.installed ? '' : 'text-destructive tracking-normal']">
+          <div :class="[cfst?.installed ? 'stat-number truncate' : 'text-destructive text-xl leading-tight font-semibold break-words sm:text-2xl xl:text-[22px]']" :title="cfst?.installed ? cfst.version || t('dashboard.stats.installed') : t('dashboard.stats.notInstalled')">
             {{ cfst?.installed ? cfst.version || t('dashboard.stats.installed') : t('dashboard.stats.notInstalled') }}
           </div>
           <p class="text-muted-foreground mt-1 text-xs">CloudflareSpeedTest</p>
@@ -172,7 +172,7 @@ function onMetric(v: unknown) {
             {{ t('dashboard.active.title') }}
           </CardTitle>
         </CardHeader>
-        <CardContent class="grid grid-cols-1 gap-2 px-5">
+        <CardContent class="grid grid-cols-1 gap-2">
           <button
             v-for="r in data.active"
             :key="r.id"
@@ -182,7 +182,7 @@ function onMetric(v: unknown) {
           >
             <div class="flex flex-wrap items-center gap-2">
               <StatusBadge :status="r.status" />
-              <span class="font-medium">{{ r.taskName }}</span>
+              <span class="min-w-0 font-medium break-words">{{ r.taskName }}</span>
               <span class="text-muted-foreground text-xs">
                 {{ runTriggerLabel[r.trigger] ?? r.trigger }} · {{ r.startedAt ? t('dashboard.active.startedAt', { time: fromNow(r.startedAt) }) : t('dashboard.active.queuedAt', { time: fromNow(r.createdAt) }) }}
               </span>
@@ -209,28 +209,49 @@ function onMetric(v: unknown) {
               <Button v-if="!stats?.taskCount" size="sm" variant="outline" @click="router.push('/welcome')">{{ t('dashboard.quickStart') }}</Button>
               <Button v-else size="sm" variant="outline" @click="router.push('/tasks')">{{ t('dashboard.goRun') }}</Button>
             </EmptyState>
-            <div v-else class="max-h-96 overflow-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead class="pl-5">{{ t('dashboard.records.domain') }}</TableHead>
-                    <TableHead class="w-16">{{ t('dashboard.records.type') }}</TableHead>
-                    <TableHead>{{ t('dashboard.records.value') }}</TableHead>
-                    <TableHead>{{ t('dashboard.records.updated') }}</TableHead>
-                    <TableHead class="pr-5">{{ t('dashboard.records.task') }}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow v-for="(r, i) in data.records" :key="i">
-                    <TableCell class="min-w-48 pl-5 font-medium whitespace-normal break-all">{{ r.fqdn }}</TableCell>
-                    <TableCell><ToneBadge>{{ r.type }}</ToneBadge></TableCell>
-                    <TableCell class="min-w-36 whitespace-normal"><CopyText :text="r.value" /></TableCell>
-                    <TableCell class="text-muted-foreground text-xs" :title="fmtTime(r.updatedAt)">{{ fromNow(r.updatedAt) }}</TableCell>
-                    <TableCell class="text-muted-foreground max-w-32 truncate pr-5 text-xs" :title="r.taskName">{{ r.taskName }}</TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-            </div>
+            <template v-else>
+              <!-- 移动端紧凑列表：IPv4 不折行、IPv6 完整可读 -->
+              <div class="max-h-96 divide-y overflow-y-auto sm:hidden">
+                <div v-for="(r, i) in data.records" :key="`mr-${i}`" class="grid grid-cols-1 gap-1.5 px-4 py-3 text-xs">
+                  <div class="flex items-start justify-between gap-2">
+                    <span class="min-w-0 flex-1 text-sm font-medium break-all">{{ r.fqdn }}</span>
+                    <ToneBadge class="shrink-0">{{ r.type }}</ToneBadge>
+                  </div>
+                  <div class="font-mono"><CopyText :text="r.value" /></div>
+                  <div class="text-muted-foreground flex items-center justify-between gap-2">
+                    <span class="min-w-0 truncate" :title="r.taskName">{{ r.taskName }}</span>
+                    <span class="shrink-0 tabular-nums" :title="fmtTime(r.updatedAt)">{{ fromNow(r.updatedAt) }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="hidden max-h-96 overflow-y-auto sm:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead class="pl-5">{{ t('dashboard.records.domain') }}</TableHead>
+                      <TableHead class="w-16">{{ t('dashboard.records.type') }}</TableHead>
+                      <TableHead class="pr-4 md:pr-2">{{ t('dashboard.records.value') }}</TableHead>
+                      <TableHead class="hidden pr-5 md:table-cell lg:pr-2">{{ t('dashboard.records.updated') }}</TableHead>
+                      <TableHead class="hidden pr-5 lg:table-cell">{{ t('dashboard.records.task') }}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow v-for="(r, i) in data.records" :key="i">
+                      <TableCell class="min-w-36 pl-5 font-medium whitespace-normal break-all">
+                        <div>{{ r.fqdn }}</div>
+                        <div class="text-muted-foreground mt-0.5 line-clamp-1 text-xs wrap-anywhere lg:hidden" :title="r.taskName">
+                          {{ r.taskName }}<span class="md:hidden"> · {{ fromNow(r.updatedAt) }}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell><ToneBadge>{{ r.type }}</ToneBadge></TableCell>
+                      <TableCell class="min-w-32 pr-4 whitespace-normal md:pr-2"><CopyText :text="r.value" /></TableCell>
+                      <TableCell class="text-muted-foreground hidden pr-5 text-xs whitespace-nowrap md:table-cell lg:pr-2" :title="fmtTime(r.updatedAt)">{{ fromNow(r.updatedAt) }}</TableCell>
+                      <TableCell class="text-muted-foreground hidden max-w-32 truncate pr-5 text-xs lg:table-cell" :title="r.taskName">{{ r.taskName }}</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+            </template>
           </CardContent>
         </Card>
 
@@ -292,40 +313,76 @@ function onMetric(v: unknown) {
             <Button v-if="!stats?.taskCount" size="sm" variant="outline" @click="router.push('/welcome')">{{ t('dashboard.quickStart') }}</Button>
             <Button v-else size="sm" variant="outline" @click="router.push('/tasks')">{{ t('dashboard.goRun') }}</Button>
           </EmptyState>
-          <Table v-else>
-            <TableHeader>
-              <TableRow>
-                <TableHead class="pl-5">{{ t('dashboard.recent.status') }}</TableHead>
-                <TableHead>{{ t('dashboard.recent.task') }}</TableHead>
-                <TableHead>{{ t('dashboard.recent.bestIp') }}</TableHead>
-                <TableHead class="text-right">{{ t('dashboard.recent.latencySpeed') }}</TableHead>
-                <TableHead class="text-right">{{ t('dashboard.recent.duration') }}</TableHead>
-                <TableHead class="pr-5 text-right">{{ t('dashboard.recent.time') }}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow v-for="r in data.lastRuns" :key="r.id" class="cursor-pointer" @click="openRun(r)">
-                <TableCell class="pl-5"><StatusBadge :status="r.status" /></TableCell>
-                <TableCell class="min-w-40 whitespace-normal wrap-anywhere">
-                  <div class="line-clamp-2 font-medium" :title="r.taskName">{{ r.taskName }}</div>
-                  <div class="text-muted-foreground text-xs">{{ runTriggerLabel[r.trigger] ?? r.trigger }}</div>
-                </TableCell>
-                <TableCell class="text-code min-w-36 font-mono whitespace-normal break-all">
-                  <div v-if="r.bestIPv4">{{ r.bestIPv4 }}</div>
-                  <div v-if="r.bestIPv6">{{ r.bestIPv6 }}</div>
-                  <span v-if="!r.bestIPv4 && !r.bestIPv6" class="text-muted-foreground">-</span>
-                </TableCell>
-                <TableCell class="text-right text-xs tabular-nums">
-                  <div>{{ fmtLatency(r.bestLatency) }}</div>
-                  <div class="text-muted-foreground">{{ fmtSpeed(r.bestSpeed) }}</div>
-                </TableCell>
-                <TableCell class="text-muted-foreground text-right text-xs tabular-nums">{{ fmtDuration(r.durationMs) }}</TableCell>
-                <TableCell class="text-muted-foreground pr-5 text-right text-xs" :title="fmtTime(r.startedAt || r.createdAt)">
-                  {{ fromNow(r.startedAt || r.createdAt) }}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+          <template v-else>
+            <!-- 移动端紧凑列表：IPv6 不硬截断，延迟/速度完整可见 -->
+            <div class="divide-y md:hidden">
+              <button
+                v-for="r in data.lastRuns"
+                :key="`ml-${r.id}`"
+                type="button"
+                class="hover:bg-accent/40 grid w-full grid-cols-1 gap-1.5 px-4 py-3 text-left transition-colors"
+                @click="openRun(r)"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex min-w-0 items-center gap-1.5">
+                    <StatusBadge :status="r.status" />
+                    <span class="text-muted-foreground truncate text-xs">{{ runTriggerLabel[r.trigger] ?? r.trigger }}</span>
+                  </div>
+                  <span class="text-muted-foreground shrink-0 text-xs tabular-nums" :title="fmtTime(r.startedAt || r.createdAt)">
+                    {{ fromNow(r.startedAt || r.createdAt) }}
+                  </span>
+                </div>
+                <div class="line-clamp-2 text-sm font-medium wrap-anywhere" :title="r.taskName">{{ r.taskName }}</div>
+                <div class="flex items-start justify-between gap-3 text-xs">
+                  <div class="min-w-0 flex-1 font-mono text-code break-all">
+                    <div v-if="r.bestIPv4" class="whitespace-nowrap">{{ r.bestIPv4 }}</div>
+                    <div v-if="r.bestIPv6">{{ r.bestIPv6 }}</div>
+                    <span v-if="!r.bestIPv4 && !r.bestIPv6" class="text-muted-foreground">-</span>
+                  </div>
+                  <div class="shrink-0 text-right tabular-nums whitespace-nowrap">
+                    <div>{{ fmtLatency(r.bestLatency) }}</div>
+                    <div class="text-muted-foreground">{{ fmtSpeed(r.bestSpeed) }}</div>
+                  </div>
+                </div>
+              </button>
+            </div>
+            <div class="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead class="pl-5">{{ t('dashboard.recent.status') }}</TableHead>
+                    <TableHead>{{ t('dashboard.recent.task') }}</TableHead>
+                    <TableHead>{{ t('dashboard.recent.bestIp') }}</TableHead>
+                    <TableHead class="text-right">{{ t('dashboard.recent.latencySpeed') }}</TableHead>
+                    <TableHead class="hidden text-right lg:table-cell">{{ t('dashboard.recent.duration') }}</TableHead>
+                    <TableHead class="pr-5 text-right">{{ t('dashboard.recent.time') }}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow v-for="r in data.lastRuns" :key="r.id" class="cursor-pointer" @click="openRun(r)">
+                    <TableCell class="pl-5"><StatusBadge :status="r.status" /></TableCell>
+                    <TableCell class="min-w-32 whitespace-normal wrap-anywhere">
+                      <div class="line-clamp-2 font-medium" :title="r.taskName">{{ r.taskName }}</div>
+                      <div class="text-muted-foreground text-xs">{{ runTriggerLabel[r.trigger] ?? r.trigger }}</div>
+                    </TableCell>
+                    <TableCell class="text-code min-w-32 font-mono whitespace-normal break-all">
+                      <div v-if="r.bestIPv4" class="whitespace-nowrap">{{ r.bestIPv4 }}</div>
+                      <div v-if="r.bestIPv6">{{ r.bestIPv6 }}</div>
+                      <span v-if="!r.bestIPv4 && !r.bestIPv6" class="text-muted-foreground">-</span>
+                    </TableCell>
+                    <TableCell class="text-right text-xs tabular-nums whitespace-nowrap">
+                      <div>{{ fmtLatency(r.bestLatency) }}</div>
+                      <div class="text-muted-foreground">{{ fmtSpeed(r.bestSpeed) }}</div>
+                    </TableCell>
+                    <TableCell class="text-muted-foreground hidden text-right text-xs tabular-nums whitespace-nowrap lg:table-cell">{{ fmtDuration(r.durationMs) }}</TableCell>
+                    <TableCell class="text-muted-foreground pr-5 text-right text-xs whitespace-nowrap" :title="fmtTime(r.startedAt || r.createdAt)">
+                      {{ fromNow(r.startedAt || r.createdAt) }}
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </div>
+          </template>
         </CardContent>
       </Card>
     </template>

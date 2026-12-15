@@ -312,7 +312,7 @@ defineExpose({ reload: start })
           <div class="flex flex-wrap items-center gap-2">
             <StatusBadge :status="summary.status" />
             <ToneBadge v-if="summary.dryRun" tone="info" :title="t('runs.dryRunTip')">{{ t('runs.dryRun') }}</ToneBadge>
-            <router-link :to="`/tasks/${summary.taskId}`" class="font-semibold hover:underline">
+            <router-link :to="`/tasks/${summary.taskId}`" class="min-w-0 font-semibold break-words hover:underline">
               {{ summary.taskName || t('runs.viewer.taskFallback', { id: summary.taskId }) }}
             </router-link>
             <span class="text-muted-foreground text-xs">#{{ summary.id }} · {{ t('runs.viewer.triggered', { trigger: runTriggerLabel[summary.trigger] ?? summary.trigger }) }}</span>
@@ -323,39 +323,39 @@ defineExpose({ reload: start })
               <Button v-else variant="outline" size="sm" @click="start"><RefreshCw />{{ t('common.refresh') }}</Button>
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">
-            <div>
+          <div class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:gap-x-6 md:grid-cols-4">
+            <div class="min-w-0">
               <div class="text-muted-foreground flex items-center gap-1 text-xs"><Timer class="size-3.5" />{{ t('runs.viewer.started') }}</div>
               <div class="mt-0.5 font-medium tabular-nums">{{ fmtTime(summary.startedAt) }}</div>
             </div>
-            <div>
+            <div class="min-w-0">
               <div class="text-muted-foreground text-xs">{{ t('runs.duration') }}</div>
               <div class="mt-0.5 font-medium tabular-nums">{{ duration }}</div>
             </div>
-            <div>
+            <div class="min-w-0">
               <div class="text-muted-foreground flex items-center gap-1 text-xs"><Gauge class="size-3.5" />{{ t('runs.viewer.minLatency') }}</div>
               <div class="mt-0.5 font-medium tabular-nums">{{ fmtLatency(summary.bestLatency) }}</div>
             </div>
-            <div>
+            <div class="min-w-0">
               <div class="text-muted-foreground flex items-center gap-1 text-xs"><Zap class="size-3.5" />{{ t('runs.viewer.maxSpeed') }}</div>
               <div class="mt-0.5 font-medium tabular-nums">{{ fmtSpeed(summary.bestSpeed) }}</div>
             </div>
-            <div class="min-w-0">
+            <div class="col-span-2 min-w-0 sm:col-span-1">
               <div class="text-muted-foreground text-xs">{{ t('runs.viewer.bestV4') }}</div>
               <div class="mt-0.5"><CopyText v-if="summary.bestIPv4" :text="summary.bestIPv4" /><span v-else>-</span></div>
             </div>
-            <div class="min-w-0">
+            <div class="col-span-2 min-w-0 sm:col-span-1">
               <div class="text-muted-foreground text-xs">{{ t('runs.viewer.bestV6') }}</div>
               <div class="mt-0.5"><CopyText v-if="summary.bestIPv6" :text="summary.bestIPv6" /><span v-else>-</span></div>
             </div>
-            <div>
+            <div class="min-w-0">
               <div class="text-muted-foreground text-xs">{{ t('runs.viewer.dnsChanges') }}</div>
               <div class="mt-1">
                 <ToneBadge v-if="!active" :tone="summary.changed ? 'success' : 'neutral'">{{ summary.changed ? t('runs.viewer.changed') : t('runs.viewer.unchanged') }}</ToneBadge>
                 <span v-else>-</span>
               </div>
             </div>
-            <div>
+            <div class="min-w-0">
               <div class="text-muted-foreground text-xs">{{ t('runs.viewer.finished') }}</div>
               <div class="mt-0.5 font-medium tabular-nums">{{ fmtTime(summary.finishedAt) }}</div>
             </div>
@@ -381,7 +381,7 @@ defineExpose({ reload: start })
       <template v-if="!active && detail">
         <Card v-if="network" class="gap-0 py-0">
           <CardHeader class="border-b py-3 [.border-b]:pb-3">
-            <CardTitle class="flex items-center gap-2">
+            <CardTitle class="flex flex-wrap items-center gap-2">
               <Network class="text-muted-foreground size-4" />{{ t('runs.network.title') }}
               <ToneBadge :tone="network.mode === 'proxy' ? 'info' : 'neutral'">{{ network.mode === 'proxy' ? t('runs.network.modeProxy') : t('runs.network.modeDirect') }}</ToneBadge>
             </CardTitle>
@@ -400,28 +400,62 @@ defineExpose({ reload: start })
                 </div>
               </AlertDescription>
             </Alert>
-            <Table v-if="network.probes?.length">
-              <TableHeader>
-                <TableRow>
-                  <TableHead class="w-16 pl-5">{{ t('common.type') }}</TableHead>
-                  <TableHead>{{ t('runs.network.colState') }}</TableHead>
-                  <TableHead class="hidden text-right sm:table-cell">{{ t('runs.network.colConnect') }}</TableHead>
-                  <TableHead>{{ t('runs.network.colEgress') }}</TableHead>
-                  <TableHead class="hidden md:table-cell">{{ t('runs.network.colLoc') }}</TableHead>
-                  <TableHead class="hidden pr-5 sm:table-cell">{{ t('runs.network.colLocal') }}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow v-for="p in network.probes" :key="p.ipType">
-                  <TableCell class="pl-5 font-mono text-code">{{ p.ipType === 'v6' ? 'IPv6' : 'IPv4' }}</TableCell>
-                  <TableCell><ToneBadge :tone="probeState(p).tone" :title="p.error">{{ probeState(p).label }}</ToneBadge></TableCell>
-                  <TableCell class="hidden text-right tabular-nums sm:table-cell">{{ p.connectMs ? fmtLatency(p.connectMs) : '-' }}</TableCell>
-                  <TableCell class="min-w-28 pr-5 whitespace-normal break-all sm:pr-2"><CopyText v-if="p.egressIP" :text="p.egressIP" /><span v-else>-</span></TableCell>
-                  <TableCell class="hidden font-mono text-code md:table-cell">{{ [p.loc, p.colo].filter(Boolean).join(' · ') || '-' }}</TableCell>
-                  <TableCell class="hidden min-w-36 pr-5 whitespace-normal break-all sm:table-cell"><CopyText v-if="p.localIP" :text="p.localIP" /><span v-else>-</span></TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
+            <template v-if="network.probes?.length">
+              <!-- 移动端堆叠探测卡片：完整呈现握手延迟、Cloudflare 出口、本地出口与机房，不丢失排障证据 -->
+              <div class="divide-y md:hidden">
+                <div v-for="p in network.probes" :key="`m-${p.ipType}`" class="grid grid-cols-1 gap-2 p-4 text-xs">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="font-mono text-sm font-medium">{{ p.ipType === 'v6' ? 'IPv6' : 'IPv4' }}</span>
+                      <ToneBadge :tone="probeState(p).tone" :title="p.error">{{ probeState(p).label }}</ToneBadge>
+                    </div>
+                    <span class="text-muted-foreground tabular-nums">
+                      {{ t('runs.network.colConnect') }}: <span class="text-foreground font-medium">{{ p.connectMs ? fmtLatency(p.connectMs) : '-' }}</span>
+                    </span>
+                  </div>
+                  <dl class="grid grid-cols-1 gap-1.5">
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                      <dt class="text-muted-foreground shrink-0">{{ t('runs.network.colEgress') }}</dt>
+                      <dd class="min-w-0 font-mono">
+                        <CopyText v-if="p.egressIP" :text="p.egressIP" /><span v-else>-</span>
+                        <span v-if="p.loc || p.colo" class="text-muted-foreground ml-1.5">{{ [p.loc, p.colo].filter(Boolean).join(' · ') }}</span>
+                      </dd>
+                    </div>
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                      <dt class="text-muted-foreground shrink-0">{{ t('runs.network.colLocal') }}</dt>
+                      <dd class="min-w-0 font-mono"><CopyText v-if="p.localIP" :text="p.localIP" /><span v-else>-</span></dd>
+                    </div>
+                  </dl>
+                  <p v-if="p.error" class="text-destructive break-words">{{ p.error }}</p>
+                </div>
+              </div>
+
+              <!-- 桌面端表格 -->
+              <div class="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead class="w-16 pl-5">{{ t('common.type') }}</TableHead>
+                      <TableHead>{{ t('runs.network.colState') }}</TableHead>
+                      <TableHead class="text-right">{{ t('runs.network.colConnect') }}</TableHead>
+                      <TableHead>{{ t('runs.network.colEgress') }}</TableHead>
+                      <TableHead>{{ t('runs.network.colLoc') }}</TableHead>
+                      <TableHead class="pr-5">{{ t('runs.network.colLocal') }}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow v-for="p in network.probes" :key="p.ipType">
+                      <TableCell class="pl-5 font-mono text-code">{{ p.ipType === 'v6' ? 'IPv6' : 'IPv4' }}</TableCell>
+                      <TableCell><ToneBadge :tone="probeState(p).tone" :title="p.error">{{ probeState(p).label }}</ToneBadge></TableCell>
+                      <TableCell class="text-right tabular-nums whitespace-nowrap">{{ p.connectMs ? fmtLatency(p.connectMs) : '-' }}</TableCell>
+                      <TableCell class="min-w-28 whitespace-normal break-all"><CopyText v-if="p.egressIP" :text="p.egressIP" /><span v-else>-</span></TableCell>
+                      <TableCell class="font-mono text-code whitespace-nowrap">{{ [p.loc, p.colo].filter(Boolean).join(' · ') || '-' }}</TableCell>
+                      <TableCell class="min-w-36 pr-5 whitespace-normal break-all"><CopyText v-if="p.localIP" :text="p.localIP" /><span v-else>-</span></TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+            </template>
           </CardContent>
         </Card>
 
@@ -435,28 +469,34 @@ defineExpose({ reload: start })
               <div class="text-muted-foreground bg-muted/30 px-5 py-2 text-xs font-medium">
                 {{ t('runs.viewer.groupTotal', { label: g.label, total: g.total }) }}<template v-if="g.total > g.stored">{{ t('runs.viewer.groupStored', { n: g.stored }) }}</template>
               </div>
-              <div :class="expanded[g.type] && 'scrollbar-thin max-h-[560px] overflow-y-auto'">
+              <div :class="expanded[g.type] && g.stored > 30 && 'scrollbar-thin max-h-[600px] overflow-y-auto'">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead class="w-12 pl-5">#</TableHead>
+                      <TableHead class="w-9 pl-4 sm:w-12 sm:pl-5">#</TableHead>
                       <TableHead>IP</TableHead>
-                      <TableHead class="text-right">{{ t('runs.viewer.colLatency') }}</TableHead>
-                      <TableHead class="text-right">{{ t('runs.viewer.colSpeed') }}</TableHead>
-                      <TableHead class="text-right">{{ t('runs.viewer.colLoss') }}</TableHead>
-                      <TableHead class="text-right">{{ t('runs.viewer.colSentRecv') }}</TableHead>
-                      <TableHead class="pr-5 text-right">{{ t('runs.viewer.colColo') }}</TableHead>
+                      <TableHead class="pr-4 text-right sm:pr-2">
+                        <span class="sm:hidden">{{ t('runs.list.colLatencySpeed') }}</span>
+                        <span class="hidden sm:inline">{{ t('runs.viewer.colLatency') }}</span>
+                      </TableHead>
+                      <TableHead class="hidden text-right sm:table-cell">{{ t('runs.viewer.colSpeed') }}</TableHead>
+                      <TableHead class="hidden text-right md:table-cell">{{ t('runs.viewer.colLoss') }}</TableHead>
+                      <TableHead class="hidden text-right xl:table-cell">{{ t('runs.viewer.colSentRecv') }}</TableHead>
+                      <TableHead class="hidden pr-5 text-right sm:table-cell">{{ t('runs.viewer.colColo') }}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     <TableRow v-for="r in g.rows" :key="r.ip">
-                      <TableCell class="text-muted-foreground pl-5 tabular-nums">{{ r.rank }}</TableCell>
-                      <TableCell><CopyText :text="r.ip" /></TableCell>
-                      <TableCell class="text-right tabular-nums">{{ fmtLatency(r.latency) }}</TableCell>
-                      <TableCell class="text-right tabular-nums">{{ fmtSpeed(r.speed) }}</TableCell>
-                      <TableCell class="text-right tabular-nums">{{ fmtPercent(r.lossRate) }}</TableCell>
-                      <TableCell class="text-right tabular-nums">{{ r.sent }} / {{ r.received }}</TableCell>
-                      <TableCell class="pr-5 text-right font-mono text-code">{{ r.colo || '-' }}</TableCell>
+                      <TableCell class="text-muted-foreground pl-4 tabular-nums sm:pl-5">{{ r.rank }}</TableCell>
+                      <TableCell class="whitespace-normal"><CopyText :text="r.ip" /></TableCell>
+                      <TableCell class="pr-4 text-right tabular-nums whitespace-nowrap sm:pr-2">
+                        <div>{{ fmtLatency(r.latency) }}</div>
+                        <div class="text-muted-foreground text-xs sm:hidden">{{ fmtSpeed(r.speed) }}</div>
+                      </TableCell>
+                      <TableCell class="hidden text-right tabular-nums whitespace-nowrap sm:table-cell">{{ fmtSpeed(r.speed) }}</TableCell>
+                      <TableCell class="hidden text-right tabular-nums whitespace-nowrap md:table-cell">{{ fmtPercent(r.lossRate) }}</TableCell>
+                      <TableCell class="hidden text-right tabular-nums whitespace-nowrap xl:table-cell">{{ r.sent }} / {{ r.received }}</TableCell>
+                      <TableCell class="hidden pr-5 text-right font-mono text-code sm:table-cell">{{ r.colo || '-' }}</TableCell>
                     </TableRow>
                   </TableBody>
                 </Table>
@@ -477,33 +517,57 @@ defineExpose({ reload: start })
           </CardHeader>
           <CardContent class="p-0">
             <EmptyState v-if="!detail.changes?.length" compact :title="t('runs.viewer.noChanges')" />
-            <Table v-else>
-              <TableHeader>
-                <TableRow>
-                  <TableHead class="w-20 pl-5">{{ t('common.actions') }}</TableHead>
-                  <TableHead>{{ t('runs.viewer.colRecord') }}</TableHead>
-                  <TableHead class="w-16">{{ t('common.type') }}</TableHead>
-                  <TableHead>{{ t('runs.viewer.colValues') }}</TableHead>
-                  <TableHead class="hidden xl:table-cell">{{ t('runs.viewer.colAccount') }}</TableHead>
-                  <TableHead class="pr-5">{{ t('runs.message') }}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow v-for="(c, i) in detail.changes" :key="i">
-                  <TableCell class="pl-5">
+            <template v-else>
+              <!-- 移动端堆叠列表：完整显示变更动作、域名、原值→新值、账号与说明 -->
+              <div class="divide-y md:hidden">
+                <div v-for="(c, i) in detail.changes" :key="`mc-${i}`" class="grid grid-cols-1 gap-1.5 p-4 text-xs">
+                  <div class="flex flex-wrap items-center gap-1.5">
                     <ToneBadge :tone="changeActionMeta[c.action]?.type ?? 'neutral'">{{ changeActionMeta[c.action]?.label ?? c.action }}</ToneBadge>
-                  </TableCell>
-                  <TableCell class="min-w-48 font-medium whitespace-normal break-all">{{ c.fqdn }}</TableCell>
-                  <TableCell class="font-mono text-code">{{ c.type }}</TableCell>
-                  <TableCell class="text-code min-w-40 font-mono whitespace-normal break-all">
+                    <ToneBadge class="font-mono">{{ c.type }}</ToneBadge>
+                    <span class="min-w-0 flex-1 text-sm font-medium break-all">{{ c.fqdn }}</span>
+                  </div>
+                  <div class="bg-muted/30 rounded-md border px-2.5 py-1.5 font-mono text-code break-all">
                     <div class="text-muted-foreground">{{ c.oldValue || '∅' }}</div>
                     <div><span class="text-muted-foreground mr-1">→</span>{{ c.newValue || '∅' }}</div>
-                  </TableCell>
-                  <TableCell class="text-muted-foreground hidden xl:table-cell min-w-32 whitespace-normal break-words">{{ c.accountName }}</TableCell>
-                  <TableCell class="text-muted-foreground max-w-80 min-w-40 pr-5 text-xs whitespace-normal break-words">{{ changeMessage(c) || '-' }}</TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
+                  </div>
+                  <div class="text-muted-foreground flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+                    <span v-if="c.accountName" class="break-words">{{ c.accountName }}</span>
+                    <span v-if="changeMessage(c)" class="break-words">{{ changeMessage(c) }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 桌面端表格 -->
+              <div class="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead class="w-20 pl-5">{{ t('common.actions') }}</TableHead>
+                      <TableHead>{{ t('runs.viewer.colRecord') }}</TableHead>
+                      <TableHead class="w-16">{{ t('common.type') }}</TableHead>
+                      <TableHead>{{ t('runs.viewer.colValues') }}</TableHead>
+                      <TableHead class="hidden xl:table-cell">{{ t('runs.viewer.colAccount') }}</TableHead>
+                      <TableHead class="pr-5">{{ t('runs.message') }}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow v-for="(c, i) in detail.changes" :key="i">
+                      <TableCell class="pl-5">
+                        <ToneBadge :tone="changeActionMeta[c.action]?.type ?? 'neutral'">{{ changeActionMeta[c.action]?.label ?? c.action }}</ToneBadge>
+                      </TableCell>
+                      <TableCell class="min-w-36 font-medium whitespace-normal break-all">{{ c.fqdn }}</TableCell>
+                      <TableCell class="font-mono text-code">{{ c.type }}</TableCell>
+                      <TableCell class="text-code min-w-32 font-mono whitespace-normal break-all">
+                        <div class="text-muted-foreground">{{ c.oldValue || '∅' }}</div>
+                        <div><span class="text-muted-foreground mr-1">→</span>{{ c.newValue || '∅' }}</div>
+                      </TableCell>
+                      <TableCell class="text-muted-foreground hidden min-w-28 whitespace-normal break-words xl:table-cell">{{ c.accountName }}</TableCell>
+                      <TableCell class="text-muted-foreground max-w-80 min-w-32 pr-5 text-xs whitespace-normal break-words">{{ changeMessage(c) || '-' }}</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+            </template>
           </CardContent>
         </Card>
       </template>

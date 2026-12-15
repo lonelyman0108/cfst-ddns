@@ -36,16 +36,16 @@ function openPage() {
 <template>
   <Sheet v-model:open="open">
     <SheetContent class="bg-background w-full gap-0 overflow-y-auto p-0 sm:max-w-4xl">
-      <SheetHeader class="bg-background/95 sticky top-0 z-10 border-b px-5 py-4 backdrop-blur">
+      <SheetHeader class="bg-background/95 sticky top-0 z-10 border-b px-4 py-3.5 backdrop-blur sm:px-5 sm:py-4">
         <div class="flex items-center gap-2 pr-8">
-          <SheetTitle class="truncate">{{ title || t('runs.detail.title') }}</SheetTitle>
-          <Button variant="ghost" size="sm" class="ml-auto" @click="openPage">
+          <SheetTitle class="min-w-0 flex-1 truncate">{{ title || t('runs.detail.title') }}</SheetTitle>
+          <Button variant="ghost" size="sm" class="ml-auto shrink-0" @click="openPage">
             <SquareArrowOutUpRight />{{ t('common.openInPage') }}
           </Button>
         </div>
         <SheetDescription class="sr-only">{{ t('runs.sheet.srDesc') }}</SheetDescription>
       </SheetHeader>
-      <div class="p-4">
+      <div class="min-w-0 p-3 sm:p-4">
         <RunLogViewer
           v-if="viewId && open"
           :run-id="viewId"

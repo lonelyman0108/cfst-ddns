@@ -118,6 +118,7 @@ defineExpose({ validate })
         :id="`sf-${f.key}`"
         :model-value="textValue(f)"
         :placeholder="placeholderOf(f)"
+        autocomplete="off"
         :aria-invalid="!!errors[f.key]"
         @update:model-value="setText(f, $event)"
       />
@@ -176,7 +177,7 @@ defineExpose({ validate })
           <SelectItem v-for="o in f.options || []" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
         </SelectContent>
       </Select>
-      <Input v-else :id="`sf-${f.key}`" :model-value="textValue(f)" @update:model-value="setText(f, $event)" />
+      <Input v-else :id="`sf-${f.key}`" :model-value="textValue(f)" autocomplete="off" @update:model-value="setText(f, $event)" />
     </FormItem>
   </div>
 </template>

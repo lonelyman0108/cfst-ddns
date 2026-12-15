@@ -229,7 +229,7 @@ async function onFile(e: Event) {
             </FormItem>
             <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
               <FormItem :label="t('settings.general.retention')" :help="t('settings.general.retentionHelp')">
-                <NumInput v-model="form.historyRetentionDays" :min="0" :max="3650" class="max-w-40" />
+                <NumInput v-model="form.historyRetentionDays" :min="0" :max="3650" class="w-full sm:max-w-40" />
               </FormItem>
               <FormItem :label="t('settings.general.titlePrefix')" for="prefix" :help="t('settings.general.titlePrefixHelp')">
                 <Input id="prefix" v-model="form.notifyTitlePrefix" maxlength="32" :placeholder="t('settings.general.titlePrefixPlaceholder')" />
@@ -257,10 +257,10 @@ async function onFile(e: Event) {
           </label>
           <template v-if="settings?.hookEnabled">
             <FormItem :label="t('settings.webhook.token')">
-              <div class="flex gap-2">
-                <Input :model-value="settings.hookToken" readonly class="font-mono" />
-                <Button variant="outline" size="icon" :title="t('common.copy')" @click="copyText(settings.hookToken)"><Copy /></Button>
-                <Button variant="outline" :disabled="regenerating" @click="regenerate">
+              <div class="flex flex-wrap gap-2">
+                <Input :model-value="settings.hookToken" readonly class="min-w-44 flex-1 font-mono" />
+                <Button variant="outline" size="icon" class="shrink-0" :title="t('common.copy')" @click="copyText(settings.hookToken)"><Copy /></Button>
+                <Button variant="outline" class="shrink-0" :disabled="regenerating" @click="regenerate">
                   <Loader2 v-if="regenerating" class="animate-spin" /><RefreshCw v-else />{{ t('settings.webhook.regenerate') }}
                 </Button>
               </div>
@@ -353,7 +353,7 @@ async function onFile(e: Event) {
                 <CircleX class="text-destructive mt-0.5 size-4 shrink-0" />
                 <span class="min-w-0 wrap-anywhere"><span class="text-destructive">{{ t('settings.system.updateFailed') }}</span> <span class="text-muted-foreground text-xs">{{ update.info.error }}</span></span>
               </div>
-              <div v-else-if="update.info?.checkedAt" class="flex items-center gap-2">
+              <div v-else-if="update.info?.checkedAt" class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <CircleCheck class="text-success size-4 shrink-0" />{{ t('settings.system.upToDate') }}
                 <span class="text-muted-foreground text-xs">{{ t('settings.system.checkedAt', { time: fromNow(update.info.checkedAt) }) }}</span>
               </div>
@@ -389,7 +389,7 @@ async function onFile(e: Event) {
               <dt class="text-muted-foreground text-xs">{{ t('settings.system.startedAt') }}</dt>
               <dd class="mt-0.5">{{ fmtTime(info.startedAt) }} <span class="text-muted-foreground text-xs">· {{ fromNow(info.startedAt) }}</span></dd>
             </div>
-            <div class="sm:col-span-2"><dt class="text-muted-foreground text-xs">{{ t('settings.system.dataDir') }}</dt><dd class="mt-0.5 font-mono text-code break-all">{{ info.dataDir }}</dd></div>
+            <div class="sm:col-span-2 lg:col-span-3"><dt class="text-muted-foreground text-xs">{{ t('settings.system.dataDir') }}</dt><dd class="mt-0.5 font-mono text-code break-all">{{ info.dataDir }}</dd></div>
           </dl>
         </CardContent>
       </Card>

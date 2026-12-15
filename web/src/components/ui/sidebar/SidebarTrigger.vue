@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue"
+import { useI18n } from "vue-i18n"
 import { PanelLeft } from "@lucide/vue"
 import { cn } from "@/lib/utils"
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,7 @@ const props = defineProps<{
   class?: HTMLAttributes["class"]
 }>()
 
+const { t } = useI18n()
 const { toggleSidebar } = useSidebar()
 </script>
 
@@ -18,10 +20,12 @@ const { toggleSidebar } = useSidebar()
     data-slot="sidebar-trigger"
     variant="ghost"
     size="icon"
-    :class="cn('h-7 w-7', props.class)"
+    :aria-label="t('layout.toggleSidebar')"
+    :title="t('layout.toggleSidebar')"
+    :class="cn('size-9 lg:size-7', props.class)"
     @click="toggleSidebar"
   >
     <PanelLeft />
-    <span class="sr-only">Toggle Sidebar</span>
+    <span class="sr-only">{{ t('layout.toggleSidebar') }}</span>
   </Button>
 </template>

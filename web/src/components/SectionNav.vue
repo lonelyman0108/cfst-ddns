@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[180px_1fr]">
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[180px_minmax(0,1fr)]">
     <nav class="hidden lg:block" :aria-label="$t('components.sectionNav.label')">
       <ul class="sticky top-20 grid grid-cols-1 gap-0.5 text-sm">
         <li v-for="s in sections" :key="s.id">
@@ -105,7 +105,7 @@ onBeforeUnmount(() => {
     </nav>
 
     <div class="flex min-w-0 flex-col gap-4">
-      <div class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden">
+      <div class="scrollbar-thin -mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:-mx-4 sm:px-4 md:-mx-6 md:px-6 lg:hidden">
         <Button
           v-for="s in sections"
           :key="s.id"

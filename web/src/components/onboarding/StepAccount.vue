@@ -112,14 +112,14 @@ async function save() {
         <TypePicker v-if="!form.provider" kind="provider" :types="meta.providers" @pick="pick" />
         <div v-else class="grid grid-cols-1 gap-3">
           <div v-if="providerMeta" class="bg-muted/40 flex flex-wrap items-start gap-3 rounded-lg border p-3">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 text-sm font-medium">
+            <div class="min-w-40 flex-1">
+              <div class="flex flex-wrap items-center gap-2 text-sm font-medium">
                 {{ providerMeta.name }}
                 <InlineLink :icon="ArrowLeft" class="text-xs font-normal" @click="form.provider = ''">{{ t('onboarding.change') }}</InlineLink>
               </div>
               <p v-if="providerMeta.description" class="text-muted-foreground mt-1 text-xs leading-relaxed">{{ providerMeta.description }}</p>
             </div>
-            <Button v-if="providerMeta.docsUrl" variant="outline" size="sm" as-child>
+            <Button v-if="providerMeta.docsUrl" variant="outline" size="sm" class="shrink-0" as-child>
               <a :href="providerMeta.docsUrl" target="_blank" rel="noopener"><ExternalLink />{{ t('onboarding.account.howToGetCredentials') }}</a>
             </Button>
           </div>

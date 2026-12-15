@@ -206,44 +206,60 @@ async function logout() {
 
     <SidebarInset class="min-w-0">
       <header
-        class="bg-background/80 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur md:px-4"
+        class="bg-background/80 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-1.5 border-b px-3 backdrop-blur sm:gap-2 md:px-4"
       >
-        <SidebarTrigger class="-ml-1" />
-        <Separator orientation="vertical" class="mr-1 data-[orientation=vertical]:h-4" />
-        <Breadcrumb class="min-w-0">
+        <SidebarTrigger class="-ml-1 shrink-0" />
+        <Separator orientation="vertical" class="mr-0.5 shrink-0 data-[orientation=vertical]:h-4 sm:mr-1" />
+        <Breadcrumb class="min-w-0 flex-1 overflow-hidden">
           <BreadcrumbList class="flex-nowrap">
-            <BreadcrumbItem class="hidden sm:inline-flex">
+            <BreadcrumbItem class="hidden shrink-0 sm:inline-flex">
               <BreadcrumbLink as-child><router-link to="/">cfst-ddns</router-link></BreadcrumbLink>
             </BreadcrumbItem>
-            <BreadcrumbSeparator class="hidden sm:block" />
+            <BreadcrumbSeparator class="hidden shrink-0 sm:block" />
             <template v-if="isSubPage && current">
-              <BreadcrumbItem>
+              <BreadcrumbItem class="hidden shrink-0 sm:inline-flex">
                 <BreadcrumbLink as-child><router-link :to="current.path">{{ t(current.title) }}</router-link></BreadcrumbLink>
               </BreadcrumbItem>
-              <BreadcrumbSeparator />
+              <BreadcrumbSeparator class="hidden shrink-0 sm:block" />
             </template>
             <BreadcrumbItem class="min-w-0">
               <BreadcrumbPage class="truncate">{{ route.meta.title ? t(route.meta.title) : '' }}</BreadcrumbPage>
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
-        <div class="ml-auto flex items-center gap-1.5">
+        <div class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
           <Button
             variant="outline"
             size="sm"
-            class="text-muted-foreground hidden h-8 w-56 justify-start gap-2 font-normal md:flex"
+            class="text-muted-foreground hidden h-8 w-44 justify-start gap-2 font-normal md:flex lg:w-56"
             @click="cmdOpen = true"
           >
             <Search class="size-4" />
             <span class="min-w-0 truncate">{{ t('layout.searchPlaceholder') }}</span>
             <kbd class="bg-muted ml-auto shrink-0 rounded border px-1.5 font-mono text-xs">{{ isMac ? '⌘' : 'Ctrl' }} K</kbd>
           </Button>
-          <Button variant="ghost" size="icon" class="size-8 md:hidden" @click="cmdOpen = true"><Search /></Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="size-8 md:hidden"
+            :aria-label="t('layout.palette.title')"
+            :title="t('layout.palette.title')"
+            @click="cmdOpen = true"
+          >
+            <Search />
+          </Button>
           <Button variant="ghost" size="icon" class="size-8" as-child>
             <router-link to="/help" :aria-label="t('common.help')" :title="t('common.help')"><CircleHelp /></router-link>
           </Button>
           <LanguageSwitcher />
-          <Button variant="ghost" size="icon" class="size-8" :title="theme.dark ? t('layout.switchToLight') : t('layout.switchToDark')" @click="theme.toggle()">
+          <Button
+            variant="ghost"
+            size="icon"
+            class="size-8"
+            :aria-label="theme.dark ? t('layout.switchToLight') : t('layout.switchToDark')"
+            :title="theme.dark ? t('layout.switchToLight') : t('layout.switchToDark')"
+            @click="theme.toggle()"
+          >
             <Sun v-if="theme.dark" />
             <Moon v-else />
           </Button>
@@ -258,7 +274,7 @@ async function logout() {
           </Button>
         </div>
       </header>
-      <main class="mx-auto w-full max-w-[1400px] flex-1 p-4 md:p-6">
+      <main class="mx-auto w-full min-w-0 max-w-[1400px] flex-1 p-3 sm:p-4 md:p-6">
         <router-view v-slot="{ Component, route: r }">
           <component :is="Component" :key="r.path" />
         </router-view>

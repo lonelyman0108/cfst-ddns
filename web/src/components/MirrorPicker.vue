@@ -87,11 +87,11 @@ defineExpose({ test })
 
 <template>
   <div class="grid grid-cols-1 gap-3">
-    <div class="flex items-center justify-between gap-2">
-      <p class="text-muted-foreground text-xs">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <p class="text-muted-foreground min-w-0 flex-1 text-xs">
         {{ testing ? t('components.mirror.testing') : probes ? t('components.mirror.sorted') : t('components.mirror.hint') }}
       </p>
-      <Button variant="outline" size="sm" :disabled="testing || loading" @click="test">
+      <Button variant="outline" size="sm" class="shrink-0" :disabled="testing || loading" @click="test">
         <Loader2 v-if="testing" class="animate-spin" /><Gauge v-else />{{ probes ? t('components.mirror.retest') : t('components.mirror.test') }}
       </Button>
     </div>
@@ -99,10 +99,10 @@ defineExpose({ test })
     <div v-if="loading" class="grid grid-cols-1 gap-2"><Skeleton v-for="i in 4" :key="i" class="h-12" /></div>
     <div v-else-if="!rows.length" class="text-muted-foreground py-6 text-center text-sm">{{ t('components.mirror.empty') }}</div>
     <div v-else class="divide-y rounded-md border">
-      <div v-for="r in rows" :key="r.mirror" class="flex items-center gap-3 px-3 py-2.5">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 text-sm font-medium">
-            <span class="truncate" :title="r.label">{{ r.label }}</span>
+      <div v-for="r in rows" :key="r.mirror" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:flex-nowrap">
+        <div class="min-w-0 basis-full sm:basis-auto sm:flex-1">
+          <div class="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+            <span class="min-w-0 truncate" :title="r.label">{{ r.label }}</span>
             <ToneBadge v-if="best !== undefined && r.mirror === best" tone="success">{{ t('components.mirror.fastest') }}</ToneBadge>
           </div>
           <div class="text-muted-foreground truncate font-mono text-xs" :title="r.mirror || 'https://github.com'">
@@ -112,18 +112,20 @@ defineExpose({ test })
             {{ r.probe.error }}
           </div>
         </div>
-        <div class="w-20 shrink-0 text-right">
-          <Skeleton v-if="testing" class="ml-auto h-5 w-14" />
-          <ToneBadge v-else-if="r.probe" :tone="latencyTone(r.probe)">
-            {{ r.probe.ok ? `${r.probe.latencyMs} ms` : t('components.mirror.failed') }}
-          </ToneBadge>
-          <span v-else class="text-muted-foreground text-xs">—</span>
-        </div>
-        <div class="flex w-28 shrink-0 justify-end">
-          <span v-if="current === r.mirror" class="text-success inline-flex h-8 items-center gap-1 text-xs font-medium"><Check class="size-3.5" />{{ t('components.mirror.inUse') }}</span>
-          <Button v-else variant="outline" size="sm" :disabled="saving !== null" @click="use(r.mirror)">
-            <Loader2 v-if="saving === r.mirror" class="animate-spin" />{{ t('components.mirror.use') }}
-          </Button>
+        <div class="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
+          <div class="sm:w-20 sm:text-right">
+            <Skeleton v-if="testing" class="h-5 w-14 sm:ml-auto" />
+            <ToneBadge v-else-if="r.probe" :tone="latencyTone(r.probe)">
+              {{ r.probe.ok ? `${r.probe.latencyMs} ms` : t('components.mirror.failed') }}
+            </ToneBadge>
+            <span v-else class="text-muted-foreground text-xs">—</span>
+          </div>
+          <div class="flex shrink-0 justify-end sm:min-w-28">
+            <span v-if="current === r.mirror" class="text-success inline-flex h-8 items-center gap-1 text-xs font-medium"><Check class="size-3.5" />{{ t('components.mirror.inUse') }}</span>
+            <Button v-else variant="outline" size="sm" :disabled="saving !== null" @click="use(r.mirror)">
+              <Loader2 v-if="saving === r.mirror" class="animate-spin" />{{ t('components.mirror.use') }}
+            </Button>
+          </div>
         </div>
       </div>
     </div>

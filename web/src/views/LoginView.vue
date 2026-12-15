@@ -113,7 +113,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="relative flex min-h-full flex-col items-center justify-center overflow-hidden px-4 py-10">
+  <div class="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-4 pt-14 pb-10 sm:py-10">
     <!-- 网格 + 渐变背景 -->
     <div
       class="pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)] opacity-60"
@@ -122,7 +122,14 @@ async function submit() {
 
     <div class="absolute top-4 right-4 flex items-center gap-1">
       <LanguageSwitcher />
-      <Button variant="ghost" size="icon" class="size-8" @click="theme.toggle()">
+      <Button
+        variant="ghost"
+        size="icon"
+        class="size-8"
+        :aria-label="theme.dark ? t('layout.switchToLight') : t('layout.switchToDark')"
+        :title="theme.dark ? t('layout.switchToLight') : t('layout.switchToDark')"
+        @click="theme.toggle()"
+      >
         <Sun v-if="theme.dark" />
         <Moon v-else />
       </Button>

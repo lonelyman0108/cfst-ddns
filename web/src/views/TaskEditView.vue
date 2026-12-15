@@ -445,13 +445,26 @@ async function save() {
 <template>
   <div class="mx-auto w-full max-w-[1320px]">
     <!-- 页头：返回、标题、启用开关（取消 / 保存只在吸底栏） -->
-    <div class="mb-4 flex flex-wrap items-center gap-3">
-      <Button variant="ghost" size="icon" class="size-8" @click="router.push('/tasks')"><ArrowLeft /></Button>
-      <div class="min-w-0 flex-1">
-        <h1 class="page-title truncate">{{ isNew ? $t('tasks.newTask') : form.name || $t('tasks.edit.editTitle') }}</h1>
-        <p class="text-muted-foreground mt-0.5">{{ $t('tasks.edit.subtitle') }}</p>
+    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex min-w-0 items-start gap-2 sm:items-center sm:gap-3">
+        <Button
+          variant="ghost"
+          size="icon"
+          class="mt-0.5 size-8 shrink-0 sm:mt-0"
+          :aria-label="$t('common.back')"
+          :title="$t('common.back')"
+          @click="router.push('/tasks')"
+        >
+          <ArrowLeft />
+        </Button>
+        <div class="min-w-0 flex-1">
+          <h1 class="page-title line-clamp-2 wrap-anywhere sm:line-clamp-none sm:truncate" :title="isNew ? $t('tasks.newTask') : form.name || $t('tasks.edit.editTitle')">
+            {{ isNew ? $t('tasks.newTask') : form.name || $t('tasks.edit.editTitle') }}
+          </h1>
+          <p class="text-muted-foreground mt-0.5">{{ $t('tasks.edit.subtitle') }}</p>
+        </div>
       </div>
-      <label v-if="!loading && !loadFailed" class="flex cursor-pointer items-center gap-2 text-sm font-medium">
+      <label v-if="!loading && !loadFailed" class="flex shrink-0 cursor-pointer items-center gap-2 self-start pl-10 text-sm font-medium sm:self-auto sm:pl-0">
         <Switch v-model="form.enabled" />{{ form.enabled ? $t('common.enabled') : $t('common.disabled') }}
       </label>
     </div>
@@ -735,54 +748,69 @@ async function save() {
             <EmptyState v-else-if="!form.targets.length" compact :icon="Globe" :title="$t('tasks.edit.v.targets')">
               <Button type="button" size="sm" variant="outline" @click="addTarget"><Plus />{{ $t('tasks.edit.addTarget') }}</Button>
             </EmptyState>
-            <div v-else class="grid grid-cols-1 gap-2">
-              <!-- md 以上的列标题 -->
-              <div class="text-muted-foreground text-label hidden gap-2 px-0.5 font-medium md:grid md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_84px_minmax(0,0.8fr)_32px]">
+            <div v-else class="grid grid-cols-1 gap-3 2xl:gap-2">
+              <!-- 2xl 以上的单行列标题 -->
+              <div class="text-muted-foreground text-label hidden gap-2 px-0.5 font-medium 2xl:grid 2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_minmax(0,0.85fr)_76px_minmax(0,0.9fr)_32px]">
                 <span>{{ $t('tasks.edit.colAccount') }}</span><span>{{ $t('tasks.edit.colDomain') }}</span><span>{{ $t('tasks.edit.colRr') }}</span><span>TTL</span><span>{{ $t('tasks.edit.colLineProxy') }}</span><span />
               </div>
-              <div v-for="(t, i) in form.targets" :key="i" class="grid grid-cols-1 gap-1 border-b pb-2 last:border-b-0 last:pb-0">
-                <div class="grid grid-cols-2 items-center gap-2 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_84px_minmax(0,0.8fr)_32px]">
-                  <Select :model-value="t.accountId || undefined" @update:model-value="onAccountChange(t, $event)">
-                    <!-- 触发器只显示服务商徽标 + 账号名，避免截断；下拉项仍显示“名称 · 服务商” -->
-                    <SelectTrigger class="col-span-2 w-full md:col-span-1">
-                      <span v-if="accountById(t.accountId)" class="flex min-w-0 items-center gap-2">
-                        <BrandIcon
-                          kind="provider"
-                          :type="accountById(t.accountId)!.provider"
-                          :name="meta.providerName(accountById(t.accountId)!.provider)"
-                          :title="meta.providerName(accountById(t.accountId)!.provider)"
-                          class="size-5 rounded"
-                        />
-                        <span class="truncate" :title="accountById(t.accountId)!.name">{{ accountById(t.accountId)!.name }}</span>
-                      </span>
-                      <SelectValue v-else :placeholder="$t('tasks.edit.pickAccount')" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem v-for="a in accounts" :key="a.id" :value="a.id">
-                        <BrandIcon kind="provider" :type="a.provider" :name="meta.providerName(a.provider)" class="size-5 rounded" />
-                        {{ a.name }} <span class="text-muted-foreground text-xs">· {{ meta.providerName(a.provider) }}</span>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <SuggestInput
-                    v-model="t.domain"
-                    class="col-span-2 md:col-span-1"
-                    :options="domains[t.accountId]?.list ?? []"
-                    :loading="domains[t.accountId]?.loading"
-                    placeholder="example.com"
-                    @open="t.accountId && loadDomains(t.accountId)"
-                  />
-                  <Input v-model="t.rr" placeholder="www / @" class="font-mono" :title="$t('tasks.edit.colRr')" />
-                  <NumInput v-model="t.ttl" :min="1" :max="86400" :title="isCloudflare(t.accountId) ? $t('tasks.edit.ttlAutoTitle') : 'TTL'" />
-                  <Input v-if="t.accountId && !isCloudflare(t.accountId)" v-model="t.line" :placeholder="$t('tasks.edit.defaultLine')" />
-                  <label v-else class="flex h-9 cursor-pointer items-center gap-2 text-sm">
-                    <Switch v-model="t.proxied" />{{ $t('tasks.edit.proxied') }}
-                  </label>
+              <div v-for="(t, i) in form.targets" :key="i" class="grid grid-cols-1 gap-1.5 border-b pb-3 last:border-b-0 last:pb-0 2xl:gap-1 2xl:pb-2">
+                <div class="grid grid-cols-2 items-end gap-2 sm:grid-cols-6 2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_minmax(0,0.85fr)_76px_minmax(0,0.9fr)_32px] 2xl:items-center">
+                  <div class="col-span-2 min-w-0 sm:col-span-3 2xl:col-span-1">
+                    <span class="text-muted-foreground mb-1 block text-xs 2xl:hidden">{{ $t('tasks.edit.colAccount') }}</span>
+                    <Select :model-value="t.accountId || undefined" @update:model-value="onAccountChange(t, $event)">
+                      <!-- 触发器只显示服务商徽标 + 账号名，避免截断；下拉项仍显示“名称 · 服务商” -->
+                      <SelectTrigger class="w-full">
+                        <span v-if="accountById(t.accountId)" class="flex min-w-0 items-center gap-2">
+                          <BrandIcon
+                            kind="provider"
+                            :type="accountById(t.accountId)!.provider"
+                            :name="meta.providerName(accountById(t.accountId)!.provider)"
+                            :title="meta.providerName(accountById(t.accountId)!.provider)"
+                            class="size-5 rounded"
+                          />
+                          <span class="truncate" :title="accountById(t.accountId)!.name">{{ accountById(t.accountId)!.name }}</span>
+                        </span>
+                        <SelectValue v-else :placeholder="$t('tasks.edit.pickAccount')" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem v-for="a in accounts" :key="a.id" :value="a.id">
+                          <BrandIcon kind="provider" :type="a.provider" :name="meta.providerName(a.provider)" class="size-5 rounded" />
+                          {{ a.name }} <span class="text-muted-foreground text-xs">· {{ meta.providerName(a.provider) }}</span>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div class="col-span-2 min-w-0 sm:col-span-3 2xl:col-span-1">
+                    <span class="text-muted-foreground mb-1 block text-xs 2xl:hidden">{{ $t('tasks.edit.colDomain') }}</span>
+                    <SuggestInput
+                      v-model="t.domain"
+                      :options="domains[t.accountId]?.list ?? []"
+                      :loading="domains[t.accountId]?.loading"
+                      placeholder="example.com"
+                      @open="t.accountId && loadDomains(t.accountId)"
+                    />
+                  </div>
+                  <div class="col-span-1 min-w-0 sm:col-span-2 2xl:col-span-1">
+                    <span class="text-muted-foreground mb-1 block text-xs 2xl:hidden">{{ $t('tasks.edit.colRr') }}</span>
+                    <Input v-model="t.rr" placeholder="www / @" class="font-mono" :title="$t('tasks.edit.colRr')" />
+                  </div>
+                  <div class="col-span-1 min-w-0 sm:col-span-1 2xl:col-span-1">
+                    <span class="text-muted-foreground mb-1 block text-xs 2xl:hidden">TTL</span>
+                    <NumInput v-model="t.ttl" :min="1" :max="86400" :title="isCloudflare(t.accountId) ? $t('tasks.edit.ttlAutoTitle') : 'TTL'" />
+                  </div>
+                  <div class="col-span-1 min-w-0 sm:col-span-2 2xl:col-span-1">
+                    <span class="text-muted-foreground mb-1 block text-xs 2xl:hidden">{{ $t('tasks.edit.colLineProxy') }}</span>
+                    <Input v-if="t.accountId && !isCloudflare(t.accountId)" v-model="t.line" :placeholder="$t('tasks.edit.defaultLine')" />
+                    <label v-else class="flex h-9 cursor-pointer items-center gap-2 text-sm">
+                      <Switch v-model="t.proxied" />{{ $t('tasks.edit.proxied') }}
+                    </label>
+                  </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    class="text-muted-foreground hover:text-destructive size-8 justify-self-end"
+                    class="text-muted-foreground hover:text-destructive col-span-1 size-8 justify-self-end sm:col-span-1 2xl:col-span-1"
+                    :aria-label="$t('common.delete')"
                     :title="$t('common.delete')"
                     @click="form.targets.splice(i, 1)"
                   >
@@ -855,9 +883,9 @@ async function save() {
             <template v-if="form.notifierIds.length">
               <FormItem :label="$t('tasks.edit.notifyMode')" :help="form.notify.mode === 'custom' ? $t('tasks.edit.notifyModeCustomHelp') : $t('tasks.edit.notifyModeChannelHelp')">
                 <Tabs :model-value="form.notify.mode" @update:model-value="setNotifyMode">
-                  <TabsList class="h-9 w-full sm:w-auto">
-                    <TabsTrigger value="channel">{{ $t('tasks.edit.notifyModeChannel') }}</TabsTrigger>
-                    <TabsTrigger value="custom">{{ $t('tasks.edit.notifyModeCustom') }}</TabsTrigger>
+                  <TabsList class="grid h-auto w-full grid-cols-2 sm:inline-flex sm:h-9 sm:w-auto">
+                    <TabsTrigger value="channel" class="min-h-7.5 px-2 text-xs whitespace-normal text-center leading-tight sm:px-3 sm:text-sm sm:whitespace-nowrap">{{ $t('tasks.edit.notifyModeChannel') }}</TabsTrigger>
+                    <TabsTrigger value="custom" class="min-h-7.5 px-2 text-xs whitespace-normal text-center leading-tight sm:px-3 sm:text-sm sm:whitespace-nowrap">{{ $t('tasks.edit.notifyModeCustom') }}</TabsTrigger>
                   </TabsList>
                 </Tabs>
               </FormItem>
@@ -869,10 +897,10 @@ async function save() {
 
                 <FormItem :label="$t('tasks.edit.notifyDedup')" :help="$t('tasks.edit.notifyDedupHelp')">
                   <Tabs :model-value="taskDedupMode" @update:model-value="setTaskDedupMode">
-                    <TabsList class="h-9 w-full sm:w-auto">
-                      <TabsTrigger value="inherit">{{ $t('tasks.edit.notifyDedupInherit') }}</TabsTrigger>
-                      <TabsTrigger value="on">{{ $t('tasks.edit.notifyDedupOn') }}</TabsTrigger>
-                      <TabsTrigger value="off">{{ $t('tasks.edit.notifyDedupOff') }}</TabsTrigger>
+                    <TabsList class="grid h-auto w-full grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,1fr)] sm:inline-flex sm:h-9 sm:w-auto">
+                      <TabsTrigger value="inherit" class="min-h-7.5 px-2 text-xs whitespace-nowrap text-center leading-tight sm:px-3 sm:text-sm">{{ $t('tasks.edit.notifyDedupInherit') }}</TabsTrigger>
+                      <TabsTrigger value="on" class="min-h-7.5 px-2 text-xs whitespace-nowrap text-center leading-tight sm:px-3 sm:text-sm">{{ $t('tasks.edit.notifyDedupOn') }}</TabsTrigger>
+                      <TabsTrigger value="off" class="min-h-7.5 px-2 text-xs whitespace-nowrap text-center leading-tight sm:px-3 sm:text-sm">{{ $t('tasks.edit.notifyDedupOff') }}</TabsTrigger>
                     </TabsList>
                   </Tabs>
                 </FormItem>
@@ -943,9 +971,9 @@ async function save() {
       <DialogContent class="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{{ $t('tasks.edit.existingRecords') }}</DialogTitle>
-          <DialogDescription class="font-mono">{{ rec.title }}</DialogDescription>
+          <DialogDescription class="font-mono break-all">{{ rec.title }}</DialogDescription>
         </DialogHeader>
-        <div class="max-h-[60vh] overflow-auto rounded-md border">
+        <div class="max-h-[60dvh] overflow-y-auto rounded-md border">
           <div v-if="rec.loading" class="grid grid-cols-1 gap-2 p-4"><Skeleton v-for="i in 3" :key="i" class="h-8" /></div>
           <EmptyState v-else-if="rec.error" :icon="CircleX" compact :title="$t('tasks.edit.queryFailed')" />
           <EmptyState v-else-if="!rec.records.length" :icon="Globe" compact :title="$t('tasks.edit.noRecords')" :description="$t('tasks.edit.noRecordsDesc')" />
@@ -961,9 +989,9 @@ async function save() {
             </TableHeader>
             <TableBody>
               <TableRow v-for="r in rec.records" :key="r.id">
-                <TableCell class="font-medium">{{ r.fqdn }}</TableCell>
+                <TableCell class="min-w-32 font-medium whitespace-normal break-all">{{ r.fqdn }}</TableCell>
                 <TableCell><ToneBadge>{{ r.type }}</ToneBadge></TableCell>
-                <TableCell class="text-code font-mono">{{ r.value }}</TableCell>
+                <TableCell class="text-code min-w-32 font-mono whitespace-normal break-all">{{ r.value }}</TableCell>
                 <TableCell class="text-right">{{ r.ttl }}</TableCell>
                 <TableCell>
                   <ToneBadge v-if="r.proxied" tone="warning">{{ $t('tasks.edit.isProxied') }}</ToneBadge>

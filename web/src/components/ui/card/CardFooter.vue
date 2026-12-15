@@ -10,7 +10,7 @@ const props = defineProps<{
 <template>
   <div
     data-slot="card-footer"
-    :class="cn('flex items-center px-5 [.border-t]:pt-3', props.class)"
+    :class="cn('flex items-center px-4 sm:px-5 [.border-t]:pt-3', props.class)"
   >
     <slot />
   </div>
