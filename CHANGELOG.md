@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 自 2.0.0 起由 [release-please](https://github.com/googleapis/release-please) 根据约定式提交自动生成。
 
+## [2.7.0](https://github.com/lonelyman0108/cfst-ddns/compare/v2.6.0...v2.7.0) (2026-12-15)
+
+
+### 新功能
+
+* 优化仪表盘、系统设置与帮助页交互，统一四语文案并默认使用 cfst 自带 IP 段 ([#35](https://github.com/lonelyman0108/cfst-ddns/issues/35)) ([8b43de1](https://github.com/lonelyman0108/cfst-ddns/commit/8b43de10b2c244cbc0195f757b70ec3e4742821f))
+
+
+### 问题修复
+
+* **web:** 修复健康检查历史移动端裁切并适配全项目多分辨率布局 ([#33](https://github.com/lonelyman0108/cfst-ddns/issues/33)) ([9ee596e](https://github.com/lonelyman0108/cfst-ddns/commit/9ee596e2f225e022c96d3b2602a28ee8154ecc6c))
+
 ## [2.6.0](https://github.com/lonelyman0108/cfst-ddns/compare/v2.5.0...v2.6.0) (2026-12-14)
 
 
