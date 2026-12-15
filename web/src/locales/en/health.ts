@@ -25,6 +25,7 @@ export default {
     latest: 'Last checked',
     consecutive: 'Consecutive failures',
     cooldown: 'Cooldown until',
+    cooldownEnds: 'Cooldown ends {time}',
     next: 'Next check',
     disabled: 'Health checks are disabled',
     noChecks: 'No health checks yet',
@@ -65,5 +66,7 @@ export default {
     reasonThresholdSpeed: 'Below speed threshold',
     reasonLoss: 'Packet loss or unreachable',
     reasonVerifyFailed: 'Protocol verification failed',
+    showMore: 'Show more ({n} remaining)',
+    showingCount: 'Showing {shown} of {total}',
   },
 }

@@ -25,6 +25,7 @@ export default {
     latest: '最近檢查',
     consecutive: '連續異常',
     cooldown: '冷卻至',
+    cooldownEnds: '冷卻中（{time}）',
     next: '下次檢查',
     disabled: '健康檢查未啟用',
     noChecks: '還沒有健康檢查記錄',
@@ -65,5 +66,7 @@ export default {
     reasonThresholdSpeed: '低於速度閾值',
     reasonLoss: '連線丟包或無法連線',
     reasonVerifyFailed: '未通過協定驗證',
+    showMore: '顯示更多（還有 {n} 筆）',
+    showingCount: '已顯示 {shown} / {total} 筆',
   },
 }
