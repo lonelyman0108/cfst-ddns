@@ -39,6 +39,7 @@ type Manager struct {
 	Log       *slog.Logger
 
 	mu         sync.Mutex
+	ipMu       sync.Mutex
 	installing bool
 	now        func() time.Time // 测试可注入时钟，为 nil 时使用 time.Now
 	batchGrace time.Duration    // 测试可注入单批硬超时宽限，<= 0 时使用默认值
@@ -359,39 +360,66 @@ func (m *Manager) installFiles(files map[string][]byte, version string) error {
 		return err
 	}
 	if err := os.Rename(tmp, m.BinPath()); err != nil {
-		return i18n.Errorf("替换可执行文件失败（测速是否正在运行？）: %w", err)
+		return i18n.Errorf("替换可执行文件失败，请确认无测速任务正在运行: %w", err)
 	}
+	m.ipMu.Lock()
+	defer m.ipMu.Unlock()
+	baselines := map[string][]byte{}
+	if b, ok := files["ip.txt"]; ok {
+		baselines["v4"] = b
+	}
+	if b, ok := files["ipv6.txt"]; ok {
+		baselines["v6"] = b
+	}
+	m.ensureLegacyIPMigratedLocked(baselines)
 	for _, kind := range []string{"v4", "v6"} {
 		name := "ip.txt"
 		if kind == "v6" {
 			name = "ipv6.txt"
 		}
 		data, ok := files[name]
-		if !ok {
+		if !ok || CountIPLines(string(data)) == 0 {
 			continue
-		}
-		oldDefault, _ := os.ReadFile(m.defaultIPFile(kind))
-		cur, err := os.ReadFile(m.IPFile(kind))
-		// 仅在用户未修改过 IP 段文件时覆盖
-		if err != nil || bytes.Equal(cur, oldDefault) {
-			if err := writeAtomic(m.IPFile(kind), data, 0o644); err != nil {
-				return err
-			}
 		}
 		if err := writeAtomic(m.defaultIPFile(kind), data, 0o644); err != nil {
 			return err
 		}
 	}
+	if err := m.ensureIPFilesLocked(); err != nil {
+		return err
+	}
 	return writeAtomic(filepath.Join(m.Dir, "VERSION"), []byte(version+"\n"), 0o644)
 }
 
-// writeAtomic 先写临时文件再重命名。
+// writeAtomic 先写随机临时文件再重命名，避免并发写同一临时路径产生竞态。
 func writeAtomic(path string, data []byte, perm os.FileMode) error {
-	tmp := path + ".new"
-	if err := os.WriteFile(tmp, data, perm); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmp := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Chmod(perm); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 // InstallFromDir 从预置目录（bundled 镜像）复制安装。
@@ -414,32 +442,191 @@ func (m *Manager) InstallFromDir(dir string) error {
 	return m.installFiles(files, version)
 }
 
-// ReadIPFile 读取 IP 段文件。
+// CountIPLines 统计非空且非注释（# 开头）的有效 IP 段行数。
+func CountIPLines(s string) int {
+	n := 0
+	for _, l := range strings.Split(s, "\n") {
+		if t := strings.TrimSpace(l); t != "" && !strings.HasPrefix(t, "#") {
+			n++
+		}
+	}
+	return n
+}
+
+func normalizeIPText(s string) string {
+	return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
+}
+
+func builtinDefaultIP(kind string) string {
+	if kind == "v6" {
+		return defaultIPv6
+	}
+	return defaultIPv4
+}
+
+// isLegacyUnmodifiedIPFile 判断自定义文件是否仅为旧版本自动复制的默认 IP 段副本。
+func (m *Manager) isLegacyUnmodifiedIPFile(kind string, raw []byte) bool {
+	cur := normalizeIPText(string(raw))
+	if cur == "" {
+		return true
+	}
+	if def, err := os.ReadFile(m.defaultIPFile(kind)); err == nil && cur == normalizeIPText(string(def)) {
+		return true
+	}
+	return cur == normalizeIPText(builtinDefaultIP(kind))
+}
+
+func (m *Manager) ipMigrationMarker() string {
+	return filepath.Join(m.Dir, ".ip-default-migrated")
+}
+
+// ensureIPFilesLocked 在缺少 cfst 自带默认 IP 段文件或文件无有效行时写入内置默认值。
+// 调用方须持有 m.ipMu。
+func (m *Manager) ensureIPFilesLocked() error {
+	if err := os.MkdirAll(m.Dir, 0o755); err != nil {
+		return err
+	}
+	for _, kind := range []string{"v4", "v6"} {
+		defPath := m.defaultIPFile(kind)
+		if b, err := os.ReadFile(defPath); err == nil && CountIPLines(string(b)) > 0 {
+			continue
+		}
+		if err := writeAtomic(defPath, []byte(builtinDefaultIP(kind)), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureIPFiles 在缺少 cfst 自带默认 IP 段文件或无有效行时写入内置默认值（不预填用户自定义文件）。
+func (m *Manager) ensureIPFiles() error {
+	m.ipMu.Lock()
+	defer m.ipMu.Unlock()
+	return m.ensureIPFilesLocked()
+}
+
+// ensureLegacyIPMigratedLocked 对旧版安装目录执行一次性迁移（调用方须持有 m.ipMu）：
+// 若尚未写入迁移标记且 ip.txt / ipv6.txt 仅为未改动的默认 IP 段副本，自动清理以切换为默认留空模式；
+// 并确保默认文件 *.default.txt 完整落盘，避免清空自定义后执行测速缺失默认文件。
+func (m *Manager) ensureLegacyIPMigratedLocked(extraBaselines map[string][]byte) {
+	if _, err := os.Stat(m.Dir); err != nil {
+		return
+	}
+	marker := m.ipMigrationMarker()
+	if _, err := os.Stat(marker); err == nil {
+		return
+	}
+	for _, kind := range []string{"v4", "v6"} {
+		customPath := m.IPFile(kind)
+		raw, err := os.ReadFile(customPath)
+		if err != nil {
+			continue
+		}
+		matchesExtra := false
+		if base, ok := extraBaselines[kind]; ok && normalizeIPText(string(raw)) == normalizeIPText(string(base)) {
+			matchesExtra = true
+		}
+		if m.isLegacyUnmodifiedIPFile(kind, raw) || matchesExtra {
+			defPath := m.defaultIPFile(kind)
+			if existing, readErr := os.ReadFile(defPath); (readErr != nil || CountIPLines(string(existing)) == 0) && CountIPLines(string(raw)) > 0 {
+				_ = writeAtomic(defPath, raw, 0o644)
+			}
+			_ = os.Remove(customPath)
+		}
+	}
+	_ = m.ensureIPFilesLocked()
+	_ = writeAtomic(marker, []byte("1\n"), 0o644)
+}
+
+// resolveDefaultIPFile 返回默认来源（ipSource=default）应使用的 IP 段文件路径。
+// 优先返回有效的用户自定义文件，否则自动兜底并返回 cfst 自带默认文件。
+func (m *Manager) resolveDefaultIPFile(kind string) (string, error) {
+	m.ipMu.Lock()
+	defer m.ipMu.Unlock()
+	m.ensureLegacyIPMigratedLocked(nil)
+	customFile := m.IPFile(kind)
+	if b, err := os.ReadFile(customFile); err == nil && CountIPLines(string(b)) > 0 {
+		return customFile, nil
+	}
+	defFile := m.defaultIPFile(kind)
+	if b, err := os.ReadFile(defFile); err == nil && CountIPLines(string(b)) > 0 {
+		return defFile, nil
+	}
+	if err := m.ensureIPFilesLocked(); err != nil {
+		return "", err
+	}
+	if b, err := os.ReadFile(defFile); err == nil && CountIPLines(string(b)) > 0 {
+		return defFile, nil
+	}
+	return "", fmt.Errorf("IP 段文件不存在: %s", defFile)
+}
+
+// ReadIPFile 读取用户自定义 IP 段文件；未配置或无有效行时返回空串（表示使用 cfst 自带 IP 段）。
 func (m *Manager) ReadIPFile(kind string) (string, error) {
+	m.ipMu.Lock()
+	defer m.ipMu.Unlock()
+	m.ensureLegacyIPMigratedLocked(nil)
 	b, err := os.ReadFile(m.IPFile(kind))
 	if os.IsNotExist(err) {
 		return "", nil
 	}
-	return string(b), err
+	if err != nil {
+		return "", err
+	}
+	if CountIPLines(string(b)) == 0 {
+		return "", nil
+	}
+	return string(b), nil
 }
 
-// WriteIPFile 保存 IP 段文件。
+// ReadDefaultIPFile 读取 cfst 自带的默认 IP 段；未落盘默认文件时回退内置官方 IP 段。
+func (m *Manager) ReadDefaultIPFile(kind string) (string, error) {
+	m.ipMu.Lock()
+	defer m.ipMu.Unlock()
+	m.ensureLegacyIPMigratedLocked(nil)
+	b, err := os.ReadFile(m.defaultIPFile(kind))
+	if err == nil && CountIPLines(string(b)) > 0 {
+		return string(b), nil
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	return builtinDefaultIP(kind), nil
+}
+
+// WriteIPFile 保存用户自定义 IP 段文件；内容无有效行时清空自定义文件并恢复使用 cfst 自带 IP 段。
 func (m *Manager) WriteIPFile(kind, content string) error {
+	m.ipMu.Lock()
+	defer m.ipMu.Unlock()
 	if err := os.MkdirAll(m.Dir, 0o755); err != nil {
 		return err
+	}
+	m.ensureLegacyIPMigratedLocked(nil)
+	if CountIPLines(content) == 0 {
+		if err := os.Remove(m.IPFile(kind)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return m.ensureIPFilesLocked()
 	}
 	content = strings.ReplaceAll(content, "\r\n", "\n")
 	if !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	return os.WriteFile(m.IPFile(kind), []byte(content), 0o644)
+	return writeAtomic(m.IPFile(kind), []byte(content), 0o644)
 }
 
-// ResetIPFile 恢复为随版本分发的默认内容。
+// ResetIPFile 清空用户自定义 IP 段，恢复使用 cfst 自带默认 IP 段。
 func (m *Manager) ResetIPFile(kind string) (string, error) {
-	b, err := os.ReadFile(m.defaultIPFile(kind))
-	if err != nil {
-		return "", i18n.New("没有可恢复的默认文件，请先安装 cfst")
+	m.ipMu.Lock()
+	defer m.ipMu.Unlock()
+	m.ensureLegacyIPMigratedLocked(nil)
+	if err := os.Remove(m.IPFile(kind)); err != nil && !os.IsNotExist(err) {
+		return "", err
 	}
-	return string(b), os.WriteFile(m.IPFile(kind), b, 0o644)
+	if _, err := os.Stat(m.Dir); err == nil {
+		if err := m.ensureIPFilesLocked(); err != nil {
+			return "", err
+		}
+	}
+	return "", nil
 }

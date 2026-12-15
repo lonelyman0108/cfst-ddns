@@ -211,7 +211,7 @@ func TestImport(t *testing.T) {
 	bin := selfBinary(t)
 	ctx := context.Background()
 
-	// 裸二进制：版本来自 -v 输出（取第一个，不取更新提示中的新版本），缺失的 IP 段文件写入默认值
+	// 裸二进制：版本来自 -v 输出（取第一个，不取更新提示中的新版本）；自定义 IP 段默认为空，自带默认文件写入内置值
 	m := newTestManager(t)
 	res, err := m.Import(ctx, "cfst", bin, "")
 	if err != nil {
@@ -223,19 +223,123 @@ func TestImport(t *testing.T) {
 	if !m.Installed() || m.Version() != "v2.3.4" {
 		t.Fatalf("installed=%v version=%q", m.Installed(), m.Version())
 	}
-	if ip, _ := m.ReadIPFile("v4"); !strings.Contains(ip, "104.16.0.0/13") {
-		t.Fatalf("默认 IP 段未写入: %q", ip)
+	if ip, _ := m.ReadIPFile("v4"); ip != "" {
+		t.Fatalf("默认自定义 IP 段应为空，实际 = %q", ip)
+	}
+	if defIP, _ := m.ReadDefaultIPFile("v4"); !strings.Contains(defIP, "104.16.0.0/13") {
+		t.Fatalf("自带默认 IP 段未写入: %q", defIP)
 	}
 
-	// 压缩包：版本来自文件名，ip.txt 来自压缩包
+	// 压缩包：版本来自文件名，压缩包自带 ip.txt 写入默认文件，自定义文件保持为空
 	m = newTestManager(t)
 	archive := zipOf(t, map[string][]byte{"cfst_darwin/cfst": bin, "cfst_darwin/ip.txt": []byte("1.1.1.0/24\n")})
 	res, err = m.Import(ctx, "cfst_v2.3.5_darwin.zip", archive, "")
 	if err != nil || res.Version != "v2.3.5" {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
-	if ip, _ := m.ReadIPFile("v4"); ip != "1.1.1.0/24\n" {
-		t.Fatalf("ip.txt = %q", ip)
+	if ip, _ := m.ReadIPFile("v4"); ip != "" {
+		t.Fatalf("压缩包导入后自定义 IP 段应为空，实际 = %q", ip)
+	}
+	if defIP, _ := m.ReadDefaultIPFile("v4"); defIP != "1.1.1.0/24\n" {
+		t.Fatalf("default ip.txt = %q", defIP)
+	}
+	// 运行时应自动使用自带默认文件
+	if gotPath, _, err := m.prepareIPFile(RunOptions{IPType: "v4"}); err != nil || gotPath != m.defaultIPFile("v4") {
+		t.Fatalf("prepareIPFile = %q, err = %v, want %q", gotPath, err, m.defaultIPFile("v4"))
+	}
+	// 写入自定义内容后优先使用自定义文件；保存空内容后恢复自带默认文件
+	if err := m.WriteIPFile("v4", "2.2.2.0/24\n"); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath, _, err := m.prepareIPFile(RunOptions{IPType: "v4"}); err != nil || gotPath != m.IPFile("v4") {
+		t.Fatalf("custom prepareIPFile = %q, err = %v, want %q", gotPath, err, m.IPFile("v4"))
+	}
+	if err := m.WriteIPFile("v4", "   \n# comment only\n"); err != nil {
+		t.Fatal(err)
+	}
+	if ip, _ := m.ReadIPFile("v4"); ip != "" {
+		t.Fatalf("清空后 ReadIPFile 应为空，实际 = %q", ip)
+	}
+	if gotPath, _, err := m.prepareIPFile(RunOptions{IPType: "v4"}); err != nil || gotPath != m.defaultIPFile("v4") {
+		t.Fatalf("cleared prepareIPFile = %q, err = %v, want %q", gotPath, err, m.defaultIPFile("v4"))
+	}
+	// 用户显式写入与自带默认一致的内容（例如“填入自带 IP 段”后直接保存）应保留自定义状态
+	if err := m.WriteIPFile("v4", "1.1.1.0/24\n"); err != nil {
+		t.Fatal(err)
+	}
+	if ip, _ := m.ReadIPFile("v4"); strings.TrimSpace(ip) != "1.1.1.0/24" {
+		t.Fatalf("显式保存默认内容应保留自定义文件，实际 = %q", ip)
+	}
+	if gotPath, _, err := m.prepareIPFile(RunOptions{IPType: "v4"}); err != nil || gotPath != m.IPFile("v4") {
+		t.Fatalf("explicit default copy prepareIPFile = %q, err = %v, want %q", gotPath, err, m.IPFile("v4"))
+	}
+	if _, err := m.ResetIPFile("v4"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 兼容旧实例一次性迁移：未打迁移标记且 ip.txt 与 defaultIPFile 内容一致时，自动迁移为默认留空
+	legacyMgr := newTestManager(t)
+	if err := os.MkdirAll(legacyMgr.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyMgr.defaultIPFile("v4"), []byte("1.1.1.0/24\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyMgr.IPFile("v4"), []byte("1.1.1.0/24\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if ip, _ := legacyMgr.ReadIPFile("v4"); ip != "" {
+		t.Fatalf("旧版未修改默认副本应自动迁移为空，实际 = %q", ip)
+	}
+	if gotPath, _, err := legacyMgr.prepareIPFile(RunOptions{IPType: "v4"}); err != nil || gotPath != legacyMgr.defaultIPFile("v4") {
+		t.Fatalf("legacy migrated prepareIPFile = %q, err = %v, want %q", gotPath, err, legacyMgr.defaultIPFile("v4"))
+	}
+
+	// B1 回归：旧实例仅有自定义 ip.txt 且无 ip.default.txt，用户清空自定义后 prepareIPFile 必须自动兜底内置默认段而非报错
+	customOnlyMgr := newTestManager(t)
+	if err := os.MkdirAll(customOnlyMgr.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(customOnlyMgr.IPFile("v4"), []byte("9.9.9.0/24\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := customOnlyMgr.ResetIPFile("v4"); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath, _, err := customOnlyMgr.prepareIPFile(RunOptions{IPType: "v4"}); err != nil || gotPath != customOnlyMgr.defaultIPFile("v4") {
+		t.Fatalf("custom-only reset prepareIPFile = %q, err = %v, want %q", gotPath, err, customOnlyMgr.defaultIPFile("v4"))
+	}
+	if b, err := os.ReadFile(customOnlyMgr.defaultIPFile("v4")); err != nil || CountIPLines(string(b)) == 0 {
+		t.Fatalf("reset 后应自动落盘有效 defaultIPFile, err=%v, lines=%d", err, CountIPLines(string(b)))
+	}
+
+	// H2 回归：Adopt 导入位于 m.Dir 内的二进制时，不得把同级用户自定义 ip.txt 误覆写到 ip.default.txt
+	adoptMgr := newTestManager(t)
+	if err := os.MkdirAll(adoptMgr.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inDirBin := filepath.Join(adoptMgr.Dir, "CloudflareST")
+	if runtime.GOOS == "windows" {
+		inDirBin += ".exe"
+	}
+	if err := os.WriteFile(inDirBin, bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := adoptMgr.WriteIPFile("v4", "8.8.8.0/24\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adoptMgr.Adopt(ctx, inDirBin, "v2.3.5"); err != nil {
+		t.Fatalf("Adopt in-dir bin failed: %v", err)
+	}
+	defAfterAdopt, err := adoptMgr.ReadDefaultIPFile("v4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(defAfterAdopt, "8.8.8.0/24") {
+		t.Fatalf("Adopt 同目录二进制不应把用户自定义 ip.txt 污染写入 defaultIPFile: %q", defAfterAdopt)
+	}
+	if curCustom, _ := adoptMgr.ReadIPFile("v4"); strings.TrimSpace(curCustom) != "8.8.8.0/24" {
+		t.Fatalf("Adopt 后用户自定义 ip.txt 应保持不变，实际 = %q", curCustom)
 	}
 
 	// 显式版本优先

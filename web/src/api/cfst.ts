@@ -9,7 +9,7 @@ export const cfstApi = {
   /** 同步长请求（后端最长约 3 分钟） */
   install: (version: string) => post<{ version: string }>('/api/cfst/install', { version }, { timeout: 300000 }),
   getIPFile: (kind: IPFileKind) => get<IPFile>(`/api/cfst/ipfile/${kind}`),
-  saveIPFile: (kind: IPFileKind, content: string) => put<OkResponse>(`/api/cfst/ipfile/${kind}`, { content }),
+  saveIPFile: (kind: IPFileKind, content: string) => put<OkResponse & IPFile>(`/api/cfst/ipfile/${kind}`, { content }),
   resetIPFile: (kind: IPFileKind) => post<IPFile>(`/api/cfst/ipfile/${kind}/reset`),
   /** 上传压缩包或裸可执行文件导入；onProgress 回调 0–100 */
   upload: (file: File, version?: string, onProgress?: (percent: number) => void) => {

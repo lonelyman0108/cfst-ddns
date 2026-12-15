@@ -25,12 +25,13 @@ import (
 
 func (s *Server) dashboard(c *gin.Context) {
 	db := s.Store.DB
-	var taskCount, enabledCount, accountCount, notifierCount, runs24h, success24h, failed24h int64
+	var taskCount, enabledCount, accountCount, notifierCount, enabledNotifierCount, runs24h, success24h, failed24h int64
 	since := time.Now().Add(-24 * time.Hour)
 	db.Model(&store.Task{}).Count(&taskCount)
 	db.Model(&store.Task{}).Where("enabled = ?", true).Count(&enabledCount)
 	db.Model(&store.Account{}).Count(&accountCount)
 	db.Model(&store.Notifier{}).Count(&notifierCount)
+	db.Model(&store.Notifier{}).Where("enabled = ?", true).Count(&enabledNotifierCount)
 	// 试运行不计入统计
 	recent := func() *gorm.DB { return db.Model(&store.Run{}).Where("created_at >= ? AND dry_run = ?", since, false) }
 	recent().Count(&runs24h)
@@ -102,7 +103,7 @@ func (s *Server) dashboard(c *gin.Context) {
 	st := s.CFST.Status()
 	c.JSON(http.StatusOK, gin.H{
 		"stats": gin.H{"taskCount": taskCount, "enabledTaskCount": enabledCount, "accountCount": accountCount,
-			"notifierCount": notifierCount, "runs24h": runs24h, "success24h": success24h, "failed24h": failed24h},
+			"notifierCount": notifierCount, "enabledNotifierCount": enabledNotifierCount, "runs24h": runs24h, "success24h": success24h, "failed24h": failed24h},
 		"cfst":     gin.H{"installed": st.Installed, "version": st.Version},
 		"active":   active,
 		"lastRuns": last,
@@ -158,14 +159,23 @@ func ipKind(c *gin.Context) (string, bool) {
 	return k, true
 }
 
-func countLines(s string) int {
-	n := 0
-	for _, l := range strings.Split(s, "\n") {
-		if t := strings.TrimSpace(l); t != "" && !strings.HasPrefix(t, "#") {
-			n++
-		}
+func (s *Server) ipFilePayload(k string) (gin.H, error) {
+	content, err := s.CFST.ReadIPFile(k)
+	if err != nil {
+		return nil, err
 	}
-	return n
+	defaultContent, err := s.CFST.ReadDefaultIPFile(k)
+	if err != nil {
+		return nil, err
+	}
+	lines := cfst.CountIPLines(content)
+	return gin.H{
+		"content":        content,
+		"lines":          lines,
+		"usingDefault":   lines == 0,
+		"defaultLines":   cfst.CountIPLines(defaultContent),
+		"defaultContent": defaultContent,
+	}, nil
 }
 
 func (s *Server) getIPFile(c *gin.Context) {
@@ -173,12 +183,12 @@ func (s *Server) getIPFile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	content, err := s.CFST.ReadIPFile(k)
+	payload, err := s.ipFilePayload(k)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"content": content, "lines": countLines(content)})
+	c.JSON(http.StatusOK, payload)
 }
 
 func (s *Server) putIPFile(c *gin.Context) {
@@ -192,15 +202,17 @@ func (s *Server) putIPFile(c *gin.Context) {
 	if !bind(c, &req) {
 		return
 	}
-	if countLines(req.Content) == 0 {
-		failMsg(c, http.StatusBadRequest, "IP 段不能为空")
-		return
-	}
 	if err := s.CFST.WriteIPFile(k, req.Content); err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true})
+	payload, err := s.ipFilePayload(k)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	payload["ok"] = true
+	c.JSON(http.StatusOK, payload)
 }
 
 func (s *Server) resetIPFile(c *gin.Context) {
@@ -208,12 +220,16 @@ func (s *Server) resetIPFile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	content, err := s.CFST.ResetIPFile(k)
-	if err != nil {
-		fail(c, http.StatusBadRequest, err)
+	if _, err := s.CFST.ResetIPFile(k); err != nil {
+		fail(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"content": content, "lines": countLines(content)})
+	payload, err := s.ipFilePayload(k)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, payload)
 }
 
 // ---------- 设置 ----------
@@ -280,7 +296,7 @@ func (s *Server) hookRun(c *gin.Context) {
 	s.enqueue(c, id, "hook", false)
 }
 
-// ---------- 备份与恢复 ----------
+// ---------- 备份与迁移 ----------
 
 type backupFile struct {
 	Format       string              `json:"format"`
@@ -459,6 +475,9 @@ func (s *Server) restore(c *gin.Context) {
 			}
 		}
 		b.Settings.HookToken = strings.TrimSpace(b.Settings.HookToken)
+		if b.Settings.HookEnabled && b.Settings.HookToken == "" {
+			b.Settings.HookToken = store.RandomToken(24)
+		}
 		return txs.SaveSettings(b.Settings)
 	})
 	if err != nil {
